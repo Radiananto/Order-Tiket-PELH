@@ -556,6 +556,22 @@ $("clearFormBtn").addEventListener("click", clearForm);
 let batchRows = [];   // { trip, errors:[] }
 
 const pad2 = n => String(n).padStart(2, "0");
+const normName = s => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+// Cocokkan teks dengan daftar: sama persis (abaikan format), atau nama pendek (awalan)
+function canonName(list, input, allowPrefix){
+  const n = normName(input);
+  if (!n) return "";
+  const exact = list.find(x => normName(x) === n);
+  if (exact) return exact;
+  if (allowPrefix && n.length >= 4) {
+    const hits = list.filter(x => normName(x).startsWith(n));
+    if (hits.length === 1) return hits[0];
+  }
+  return "";
+}
+
+const MONTHS_TXT = {jan:1,feb:2,mar:3,apr:4,mei:5,may:5,jun:6,jul:7,agu:8,agt:8,aug:8,ags:8,sep:9,okt:10,oct:10,nov:11,des:12,dec:12,january:1,february:2,march:3,april:4,june:6,july:7,august:8,september:9,october:10,november:11,december:12,januari:1,februari:2,maret:3,juni:6,juli:7,agustus:8,oktober:10,desember:12};
 
 // Tanggal dari Excel (angka serial), dd/mm/yyyy, atau yyyy-mm-dd → yyyy-mm-dd
 function isoFromAny(v){
@@ -569,6 +585,8 @@ function isoFromAny(v){
   if (m) return m[3] + "-" + pad2(m[2]) + "-" + pad2(m[1]);
   m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return m[0];
+  m = s.match(/^(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{4})$/);
+  if (m && MONTHS_TXT[m[2].toLowerCase()]) return m[3] + "-" + pad2(MONTHS_TXT[m[2].toLowerCase()]) + "-" + pad2(m[1]);
   return s;
 }
 
@@ -607,7 +625,7 @@ function parseBatchSheet(ws, moda, rows){
     const common = {
       nrp,
       nama: String(v[2] ?? "").trim(),
-      dept: String(v[3] ?? "").trim(),
+      dept: canonName(DEPT_LIST, v[3]) || String(v[3] ?? "").trim(),
       nik: nikFromAny(v[4]),
       hp: String(v[5] ?? "").trim(),
       tglLahir: dmyFromAny(v[6]),
@@ -627,7 +645,7 @@ function parseBatchSheet(ws, moda, rows){
           tglBerangkat: isoFromAny(tgl),
           asal: String(asal ?? "").trim().toUpperCase(),
           tujuan: String(tujuan ?? "").trim().toUpperCase(),
-          provider: String(prov ?? "").trim(),
+          provider: canonName(PROVIDERS[moda] || [], prov, true) || String(prov ?? "").trim(),
           jam: jamFromAny(jam)
         }
       });
@@ -901,7 +919,16 @@ renderLegs();
 (async () => {
   const saved = sessionStorage.getItem("tiket-session");
   if (saved) {
-    try { session = JSON.parse(saved); await enterApp(); return; } catch(e) { session = null; }
+    try {
+      session = JSON.parse(saved);
+      if (session.role === "dept" && !DEPT_LIST.includes(session.dept)) {
+        sessionStorage.removeItem("tiket-session");
+        session = null;
+      } else {
+        await enterApp();
+        return;
+      }
+    } catch(e) { session = null; }
   }
 })();
 </script>
