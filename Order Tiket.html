@@ -172,18 +172,22 @@
 
       <!-- TABEL VENDOR -->
       <div id="viewVendor" class="hidden">
-        <p class="hint">Centang tabel yang ingin disalin, lalu salin dan tempel ke email vendor (Ctrl+V tetap berbentuk tabel).</p>
+        <p class="hint">Gunakan filter untuk memilih data, lalu centang baris yang ingin disalin ke email vendor. Ctrl+V tetap berbentuk tabel.</p>
         <div class="actions" style="margin-top:0">
+          <label style="margin:0">Moda:</label>
+          <select id="v_moda" style="width:auto"><option>Semua</option><option>Pesawat</option><option>Kereta</option></select>
           <label style="margin:0">Tipe:</label>
           <select id="v_tipe" style="width:auto"><option>Semua</option><option>Offsite</option><option>Onsite</option><option>Tugas</option></select>
+          <label style="margin:0">Tgl berangkat dari:</label>
+          <input type="date" id="v_from" style="width:auto">
+          <label style="margin:0">sampai:</label>
+          <input type="date" id="v_to" style="width:auto">
+          <button id="v_reset">Reset filter</button>
         </div>
         <div class="actions">
-          <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="chkPesawat" checked style="width:auto"> Tabel Tiket Pesawat (<span id="cntPesawat">0</span>)</label>
-          <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="chkKereta" checked style="width:auto"> Tabel Tiket Kereta (<span id="cntKereta">0</span>)</label>
-        </div>
-        <div class="actions">
-          <button class="primary" id="copyVendorBtn">Salin tabel terpilih untuk email</button>
+          <button class="primary" id="copyVendorBtn">Salin baris terpilih untuk email</button>
           <button id="csvVendorBtn">Unduh CSV terpilih</button>
+          <span id="vendorCount" class="hint"></span>
         </div>
         <div id="msgVendor" class="msg"></div>
         <div class="table-wrap" style="margin-top:10px"><div id="vendorPreview"></div></div>
@@ -817,52 +821,79 @@ function fmtLong(v){
   return parseInt(m[3], 10) + " " + MONTHS_LONG[parseInt(m[2], 10) - 1] + " " + m[1];
 }
 
-const VENDOR_COLS = ["No","NRP","Nama","NIK","No. HP","Tgl Lahir","Dept","Tipe","Tgl Berangkat","Asal","Tujuan","Maskapai / Provider","Jam","Nomor ST"];
+const VENDOR_COLS = ["No","NRP","Nama","NIK","No. HP","Tgl Lahir","Dept","Tipe","Moda","Tgl Berangkat","Asal","Tujuan","Maskapai / Provider","Jam","Nomor ST"];
+const vendorUnsel = new Set();   // id baris yang TIDAK dicentang (default: dicentang)
 
-function vendorList(moda){
-  const t = $("v_tipe").value;
-  return sorted(entries).filter(e => e.moda === moda && (t === "Semua" || e.tipe === t));
+function vendorFiltered(){
+  const m = $("v_moda").value, t = $("v_tipe").value, from = $("v_from").value, to = $("v_to").value;
+  return sorted(entries).filter(e =>
+    (m === "Semua" || e.moda === m) &&
+    (t === "Semua" || e.tipe === t) &&
+    (!from || e.tglBerangkat >= from) &&
+    (!to || e.tglBerangkat <= to));
 }
 
-function vendorRows(list){
-  return list.map((e, i) => [
-    i+1, e.nrp, e.nama, e.nik, e.hp, e.tglLahir, e.dept, e.tipe,
-    fmtLong(e.tglBerangkat), e.asal, e.tujuan, e.provider, e.jam, e.nomorST
-  ]);
+function vendorSelected(){
+  return vendorFiltered().filter(e => !vendorUnsel.has(String(e.id)));
 }
 
-function vendorTableHTML(title, list){
+function vendorRow(e, i){
+  return [i+1, e.nrp, e.nama, e.nik, e.hp, e.tglLahir, e.dept, e.tipe, e.moda,
+          fmtLong(e.tglBerangkat), e.asal, e.tujuan, e.provider, e.jam, e.nomorST];
+}
+
+function vendorTableHTML(list){
   const head = VENDOR_COLS.map(c => `<th style="border:1px solid #999;background:#eef2f6;padding:4px 6px">${esc(c)}</th>`).join("");
-  const body = vendorRows(list).map(r => `<tr>${r.map(v => `<td style="border:1px solid #999;padding:4px 6px">${esc(v)}</td>`).join("")}</tr>`).join("");
-  return `<p style="margin:12px 0 4px;font-family:Arial;font-size:13px"><b>${esc(title)}</b></p>` +
-    `<table style="border-collapse:collapse;font-family:Arial;font-size:12px"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  const body = list.map((e, i) => `<tr>${vendorRow(e, i).map(v => `<td style="border:1px solid #999;padding:4px 6px">${esc(v)}</td>`).join("")}</tr>`).join("");
+  return `<table style="border-collapse:collapse;font-family:Arial;font-size:12px"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
 function renderVendor(){
-  const p = vendorList("Pesawat"), k = vendorList("Kereta");
-  $("cntPesawat").textContent = p.length;
-  $("cntKereta").textContent = k.length;
-  $("vendorPreview").innerHTML =
-    vendorTableHTML("Tabel Tiket Pesawat", p) + `<div style="height:16px"></div>` + vendorTableHTML("Tabel Tiket Kereta", k);
+  const list = vendorFiltered();
+  const sel = list.filter(e => !vendorUnsel.has(String(e.id))).length;
+  $("vendorCount").textContent = sel + " dari " + list.length + " baris terpilih";
+  const allChecked = list.length > 0 && sel === list.length;
+  const head = `<th style="width:34px"><input type="checkbox" id="chkAll" ${allChecked ? "checked" : ""}></th>` +
+    VENDOR_COLS.map(c => `<th>${esc(c)}</th>`).join("");
+  const body = list.map((e, i) => `<tr>
+      <td><input type="checkbox" class="vchk" data-id="${esc(e.id)}" ${vendorUnsel.has(String(e.id)) ? "" : "checked"}></td>
+      ${vendorRow(e, i).map(v => `<td>${esc(v)}</td>`).join("")}
+    </tr>`).join("");
+  $("vendorPreview").innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${VENDOR_COLS.length + 1}">Tidak ada data sesuai filter.</td></tr>`}</tbody></table>`;
 }
 
-function selectedVendorSections(){
-  const out = [];
-  if ($("chkPesawat").checked) out.push(["Tabel Tiket Pesawat", vendorList("Pesawat")]);
-  if ($("chkKereta").checked) out.push(["Tabel Tiket Kereta", vendorList("Kereta")]);
-  return out;
-}
+// Centang per baris dan centang semua
+$("vendorPreview").addEventListener("change", e => {
+  if (e.target.id === "chkAll") {
+    vendorFiltered().forEach(x => {
+      if (e.target.checked) vendorUnsel.delete(String(x.id));
+      else vendorUnsel.add(String(x.id));
+    });
+    renderVendor();
+    return;
+  }
+  if (e.target.classList.contains("vchk")) {
+    const id = e.target.getAttribute("data-id");
+    if (e.target.checked) vendorUnsel.delete(id);
+    else vendorUnsel.add(id);
+    renderVendor();
+  }
+});
 
-$("v_tipe").addEventListener("change", renderVendor);
-["chkPesawat","chkKereta"].forEach(id => $(id).addEventListener("change", () => {}));
+["v_moda","v_tipe","v_from","v_to"].forEach(id => $(id).addEventListener("change", renderVendor));
+$("v_reset").addEventListener("click", () => {
+  $("v_moda").value = "Semua";
+  $("v_tipe").value = "Semua";
+  $("v_from").value = "";
+  $("v_to").value = "";
+  renderVendor();
+});
 
 $("copyVendorBtn").addEventListener("click", async () => {
-  const sections = selectedVendorSections();
-  if (!sections.length) { flash("msgVendor", "Centang minimal satu tabel.", true); return; }
-  const html = sections.map(([title, list]) => vendorTableHTML(title, list)).join("");
-  const text = sections.map(([title, list]) =>
-    title + "\n" + [VENDOR_COLS.join("\t"), ...vendorRows(list).map(r => r.join("\t"))].join("\n")
-  ).join("\n\n");
+  const list = vendorSelected();
+  if (!list.length) { flash("msgVendor", "Centang minimal satu baris.", true); return; }
+  const html = vendorTableHTML(list);
+  const text = [VENDOR_COLS.join("\t"), ...list.map((e, i) => vendorRow(e, i).join("\t"))].join("\n");
   try {
     await navigator.clipboard.write([new ClipboardItem({
       "text/html": new Blob([html], { type: "text/html" }),
@@ -880,14 +911,10 @@ $("copyVendorBtn").addEventListener("click", async () => {
 });
 
 $("csvVendorBtn").addEventListener("click", () => {
-  const sections = selectedVendorSections();
-  if (!sections.length) { flash("msgVendor", "Centang minimal satu tabel.", true); return; }
-  const lines = [];
-  sections.forEach(([title, list], i) => {
-    if (i > 0) lines.push([]);
-    lines.push([title], VENDOR_COLS, ...vendorRows(list));
-  });
-  const csv = lines.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(",")).join("\n");
+  const list = vendorSelected();
+  if (!list.length) { flash("msgVendor", "Centang minimal satu baris.", true); return; }
+  const rows = [VENDOR_COLS, ...list.map((e, i) => vendorRow(e, i))];
+  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(",")).join("\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
