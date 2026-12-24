@@ -282,7 +282,7 @@ function fillDeptSelect(sel, list, withAll){
 }
 
 fillDeptSelect($("l_dept"), DEPT_LIST);
-fillDeptSelect($("f_dept"), DEPT_LIST);
+fillDeptPick();
 fillDeptSelect($("d_dept"), DEPT_LIST, true);
 
 function syncLoginFields(){
@@ -339,11 +339,11 @@ async function enterApp(){
   $("dataHint").textContent = "Data hasil input seluruh admin departemen. Tarik data terbaru untuk melihat input terbaru.";
 
   if (!isHcgs) {
-    fillDeptSelect($("f_dept"), DEPT_LIST);
-    $("f_dept").value = session.dept;
+    fillDeptPick();
+    $("f_dept").value = "";
     $("f_dept").disabled = false;
   } else {
-    fillDeptSelect($("f_dept"), DEPT_LIST);
+    fillDeptPick();
     $("f_dept").disabled = false;
     try { await loadEntries(); } catch (e) { flash("msgInput", e.message, true); }
   }
@@ -417,6 +417,10 @@ const LEG_DATA = ["tglBerangkat","asal","tujuan","provider","jam","nomorST"];
 const LEG_REQ = ["tglBerangkat","asal","tujuan","provider","jam"];
 const COMMON_REQ = [["nrp","NRP"],["nama","Nama"],["nik","NIK"],["hp","No. Handphone"],["tglLahir","Tanggal Lahir"],["posisi","Posisi"]];
 let legCount = 1;
+
+function fillDeptPick(){
+  $("f_dept").innerHTML = '<option value="">-- pilih --</option>' + DEPT_LIST.map(d => `<option>${esc(d)}</option>`).join("");
+}
 
 function curLabels(){ return LABELS[$("f_moda").value] || LABELS.Pesawat; }
 
@@ -514,6 +518,7 @@ async function lookupNrp(){
   const nrp = $("f_nrp").value.trim().toUpperCase();
   $("f_nrp").value = nrp;
   dbDeptFor = null;
+  $("f_dept").value = "";
   $("f_dept").disabled = false;
   if (!nrp) return;
   try {
@@ -541,6 +546,7 @@ async function lookupNrp(){
       }
     } else {
       ["nama","nik","hp","tglLahir","posisi"].forEach(k => $("f_"+k).value = "");
+      $("f_dept").value = "";
       flash("msgInput", "NRP tidak ada di database. Isi data karyawan dan pilih departemen secara manual.", true);
     }
   } catch (err) {
@@ -572,6 +578,10 @@ $("addBtn").addEventListener("click", async () => {
   $("addBtn").disabled = true;
   try {
     await ensureDbDept(c.nrp);
+    if (!deptFor(c.nrp, c.dept)) {
+      flash("msgInput", "Pilih departemen karena NRP tidak ada di database.", true);
+      return;
+    }
     const arr = toSend.map((o, idx) => ({
       ...c,
       ...o,
