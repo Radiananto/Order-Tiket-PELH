@@ -490,6 +490,19 @@ function deptFor(nrp, fallback){
   return dbDeptFor && dbDeptFor.nrp === nrp ? dbDeptFor.dept : fallback;
 }
 
+// Pastikan departemen dari database sudah terbaca sebelum data dikirim
+async function ensureDbDept(nrp){
+  if (dbDeptFor && dbDeptFor.nrp === nrp) return;
+  try {
+    const j = await api("employee", { nrp });
+    if (j.found && j.data.dept) {
+      const canon = canonName(DEPT_LIST, j.data.dept) || j.data.dept;
+      dbDeptFor = { nrp, dept: canon };
+      $("f_dept").value = canon;
+    }
+  } catch (err) { /* jika gagal, pakai pilihan di form */ }
+}
+
 function clearForm(){
   ["nrp","nama","nik","hp","tglLahir","posisi"].forEach(k => $("f_"+k).value = "");
   legCount = 1;
@@ -521,7 +534,11 @@ async function lookupNrp(){
         $("f_dept").disabled = true;
         dbDeptFor = { nrp, dept: canon };
       }
-      flash("msgInput", "Data karyawan ditemukan di database.");
+      if (!d.dept) {
+        flash("msgInput", "Data ditemukan, tetapi kolom Department kosong di database. Pilih departemen manual.", true);
+      } else {
+        flash("msgInput", "Data karyawan ditemukan di database.");
+      }
     } else {
       ["nama","nik","hp","tglLahir","posisi"].forEach(k => $("f_"+k).value = "");
       flash("msgInput", "NRP tidak ada di database. Isi data karyawan dan pilih departemen secara manual.", true);
@@ -554,6 +571,7 @@ $("addBtn").addEventListener("click", async () => {
   const base = Date.now() + "-" + Math.floor(Math.random() * 1000);
   $("addBtn").disabled = true;
   try {
+    await ensureDbDept(c.nrp);
     const arr = toSend.map((o, idx) => ({
       ...c,
       ...o,
