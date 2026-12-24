@@ -504,6 +504,18 @@ async function lookupNrp(){
       $("f_hp").value = d.hp || "";
       $("f_tglLahir").value = d.tglLahir || "";
       $("f_posisi").value = d.posisi || "";
+      if (d.dept) {
+        const canon = canonName(DEPT_LIST, d.dept) || d.dept;
+        if (session.role === "hcgs") {
+          if (!DEPT_LIST.includes(canon)) {
+            $("f_dept").insertAdjacentHTML("beforeend", `<option>${esc(canon)}</option>`);
+          }
+          $("f_dept").value = canon;
+        } else if (canon !== session.dept) {
+          flash("msgInput", "Departemen di database (" + canon + ") berbeda dengan departemen Anda. Periksa kembali.", true);
+          return;
+        }
+      }
       flash("msgInput", "Data karyawan ditemukan di database.");
     } else {
       ["nama","nik","hp","tglLahir","posisi"].forEach(k => $("f_"+k).value = "");
