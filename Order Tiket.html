@@ -43,6 +43,7 @@
   .cap .sub{margin:0 0 10px;text-align:center;color:#444;font-size:13px}
   .login{max-width:420px;margin:40px auto}
   .req{color:#b42318}
+  #vendorPreview input[type=checkbox]{width:20px;height:20px;margin:0;cursor:pointer}
   .st-ok{color:#1a7f37;font-weight:bold}
   .st-err{color:#b42318}
   .split{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;align-items:start}
@@ -176,8 +177,8 @@
         <div class="actions" style="margin-top:0">
           <label style="margin:0">Moda:</label>
           <select id="v_moda" style="width:auto"><option>Semua</option><option>Pesawat</option><option>Kereta</option></select>
-          <label style="margin:0">Tipe:</label>
-          <select id="v_tipe" style="width:auto"><option>Semua</option><option>Offsite</option><option>Onsite</option><option>Tugas</option></select>
+          <label style="margin:0">Departemen:</label>
+          <select id="v_dept" style="width:auto"></select>
           <label style="margin:0">Tgl berangkat dari:</label>
           <input type="date" id="v_from" style="width:auto">
           <label style="margin:0">sampai:</label>
@@ -825,10 +826,10 @@ const VENDOR_COLS = ["No","NRP","Nama","NIK","No. HP","Tgl Lahir","Dept","Tipe",
 const vendorUnsel = new Set();   // id baris yang TIDAK dicentang (default: dicentang)
 
 function vendorFiltered(){
-  const m = $("v_moda").value, t = $("v_tipe").value, from = $("v_from").value, to = $("v_to").value;
+  const m = $("v_moda").value, d = $("v_dept").value, from = $("v_from").value, to = $("v_to").value;
   return sorted(entries).filter(e =>
     (m === "Semua" || e.moda === m) &&
-    (t === "Semua" || e.tipe === t) &&
+    (!d || e.dept === d) &&
     (!from || e.tglBerangkat >= from) &&
     (!to || e.tglBerangkat <= to));
 }
@@ -880,10 +881,11 @@ $("vendorPreview").addEventListener("change", e => {
   }
 });
 
-["v_moda","v_tipe","v_from","v_to"].forEach(id => $(id).addEventListener("change", renderVendor));
+["v_moda","v_dept","v_from","v_to"].forEach(id => $(id).addEventListener("change", renderVendor));
+fillDeptSelect($("v_dept"), DEPT_LIST, true);
 $("v_reset").addEventListener("click", () => {
   $("v_moda").value = "Semua";
-  $("v_tipe").value = "Semua";
+  $("v_dept").value = "";
   $("v_from").value = "";
   $("v_to").value = "";
   renderVendor();
