@@ -43,6 +43,13 @@
   .cap .sub{margin:0 0 10px;text-align:center;color:#444;font-size:13px}
   .login{max-width:420px;margin:40px auto}
   .req{color:#b42318}
+  .prov-pick{position:relative}
+  .prov-btn{width:100%;text-align:left;display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:13px;color:var(--txt);cursor:pointer}
+  .prov-menu{position:absolute;z-index:30;left:0;right:0;margin-top:2px;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.12);max-height:260px;overflow:auto}
+  .prov-opt{display:flex;align-items:center;gap:8px;padding:8px;cursor:pointer;font-size:13px}
+  .prov-opt:hover{background:#eef4ff}
+  .logo{width:22px;height:22px;object-fit:contain;flex:0 0 22px}
+  .badge{width:22px;height:22px;border-radius:5px;background:#e5e7eb;color:#374151;font-size:9px;font-weight:bold;align-items:center;justify-content:center;flex:0 0 22px}
   #vendorPreview input[type=checkbox]{width:20px;height:20px;margin:0;cursor:pointer}
   .st-ok{color:#1a7f37;font-weight:bold}
   .st-err{color:#b42318}
@@ -120,9 +127,9 @@
         <div class="grid">
           <div><label>Pemesanan Tiket</label>
             <select id="f_moda"><option value="Pesawat">Tiket Pesawat</option><option value="Kereta">Tiket Kereta</option></select></div>
-                    <div><label>Departemen</label><select id="f_dept"></select></div>
           <div><label>NRP <span class="req">*</span></label><input id="f_nrp" placeholder="KB21066"></div>
           <div><label>Nama <span class="req">*</span></label><input id="f_nama"></div>
+          <div><label>Departemen</label><select id="f_dept"></select></div>
           <div><label>NIK <span class="req">*</span></label><input id="f_nik"></div>
           <div><label>No. Handphone <span class="req">*</span></label><input id="f_hp"></div>
           <div><label>Tanggal Lahir <span class="req">*</span></label><input id="f_tglLahir" placeholder="dd/mm/yyyy"></div>
@@ -158,12 +165,13 @@
           <input type="date" id="d_tgl" style="width:auto">
           <button id="d_clear">Semua tanggal</button>
           <button class="primary" id="d_refresh">Tarik data terbaru</button>
+          <button class="danger" id="d_delSel">Hapus terpilih</button>
         </div>
         <div id="msgData" class="msg"></div>
         <div class="table-wrap" style="margin-top:10px">
           <table>
             <thead><tr>
-              <th>No</th><th class="name">NRP</th><th class="name">Nama</th><th>Dept</th><th>Tipe</th><th>Moda</th>
+              <th style="width:34px"><input type="checkbox" id="dAll"></th><th>No</th><th class="name">NRP</th><th class="name">Nama</th><th>Dept</th><th>Tipe</th><th>Moda</th>
               <th>Tgl Berangkat</th><th>Asal</th><th>Tujuan</th><th>Provider</th><th>Jam</th><th>Nomor ST</th><th id="thAksi"></th>
             </tr></thead>
             <tbody id="dataBody"></tbody>
@@ -422,11 +430,49 @@ function fillDeptPick(){
   $("f_dept").innerHTML = '<option value="">-- pilih --</option>' + DEPT_LIST.map(d => `<option>${esc(d)}</option>`).join("");
 }
 
+const slugOf = n => String(n).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+function initialsOf(name){
+  const w = String(name).trim().split(/\s+/);
+  return (w.length > 1 ? w.map(x => x[0]).join("") : w[0].slice(0, 2)).slice(0, 2).toUpperCase();
+}
+// Logo dari folder logos/ (nama file = slug nama maskapai); jika belum ada, tampil lencana inisial
+function logoHTML(name){
+  return `<img class="logo" src="logos/${slugOf(name)}.png" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex'">` +
+         `<span class="badge" style="display:none">${esc(initialsOf(name))}</span>`;
+}
+function provPickHTML(list){
+  return `<div class="prov-pick"><input type="hidden" class="lg" data-k="provider" value="">` +
+    `<button type="button" class="prov-btn">-- pilih --</button>` +
+    `<div class="prov-menu hidden">${list.map(n => `<div class="prov-opt" data-v="${esc(n)}">${logoHTML(n)}<span>${esc(n)}</span></div>`).join("")}</div></div>`;
+}
+function setProvLabel(pick){
+  const v = pick.querySelector("input").value;
+  pick.querySelector(".prov-btn").innerHTML = v ? `${logoHTML(v)}<span>${esc(v)}</span>` : "-- pilih --";
+}
+document.addEventListener("click", e => {
+  const btn = e.target.closest(".prov-btn");
+  if (btn) {
+    const menu = btn.nextElementSibling;
+    const open = menu.classList.contains("hidden");
+    document.querySelectorAll(".prov-menu").forEach(m => m.classList.add("hidden"));
+    if (open) menu.classList.remove("hidden");
+    return;
+  }
+  const opt = e.target.closest(".prov-opt");
+  if (opt) {
+    const pick = opt.closest(".prov-pick");
+    pick.querySelector("input").value = opt.getAttribute("data-v");
+    setProvLabel(pick);
+    pick.querySelector(".prov-menu").classList.add("hidden");
+    return;
+  }
+  if (!e.target.closest(".prov-pick")) document.querySelectorAll(".prov-menu").forEach(m => m.classList.add("hidden"));
+});
+
 function curLabels(){ return LABELS[$("f_moda").value] || LABELS.Pesawat; }
 
 function legBlockHTML(i){
   const L = curLabels();
-  const provOpts = (PROVIDERS[$("f_moda").value] || []).map(x => `<option>${esc(x)}</option>`).join("");
   const title = i === 0 ? "Perjalanan" : "Perjalanan tambahan " + i;
   return `<div class="leg" data-leg="${i}">
     <div class="legtitle">${title}</div>
@@ -435,7 +481,7 @@ function legBlockHTML(i){
       <div><label>Tanggal Berangkat <span class="req">*</span></label><input type="date" class="lg" data-k="tglBerangkat"></div>
       <div><label>${L.asal} <span class="req">*</span></label><input class="lg" data-k="asal"></div>
       <div><label>${L.tujuan} <span class="req">*</span></label><input class="lg" data-k="tujuan"></div>
-      <div><label>${L.prov} <span class="req">*</span></label><select class="lg" data-k="provider"><option value="">-- pilih --</option>${provOpts}</select></div>
+      <div><label>${L.prov} <span class="req">*</span></label>${provPickHTML(PROVIDERS[$("f_moda").value] || [])}</div>
       <div><label>Jam <span class="req">*</span></label><input class="lg" data-k="jam" placeholder="06:00-07:50"></div>
       <div><label>Nomor ST</label><input class="lg" data-k="nomorST"></div>
     </div>
@@ -457,6 +503,7 @@ function renderLegs(){
   document.querySelectorAll("#legs .leg").forEach((b, i) => {
     const pv = prev[i] || {};
     b.querySelectorAll(".lg").forEach(x => { if (pv[x.dataset.k] !== undefined) x.value = pv[x.dataset.k]; });
+    b.querySelectorAll(".prov-pick").forEach(setProvLabel);
   });
   $("addLegBtn").disabled = legCount >= MAX_LEG;
   renderRefPanel();
@@ -540,7 +587,8 @@ async function lookupNrp(){
         dbDeptFor = { nrp, dept: canon };
       }
       if (!d.dept) {
-        flash("msgInput", "Data ditemukan, tetapi kolom Department kosong di database. Pilih departemen manual.", true);
+        const hint = d.deptHeaders ? " Kolom database yang terbaca: " + d.deptHeaders : "";
+        flash("msgInput", "Data ditemukan, tetapi kolom Department kosong di database. Pilih departemen manual." + hint, true);
       } else {
         flash("msgInput", "Data karyawan ditemukan di database.");
       }
@@ -813,6 +861,7 @@ function renderData(){
   const list = dataFiltered();
   const isHcgs = session.role === "hcgs";
   $("dataBody").innerHTML = list.map((e, i) => `<tr>
+      <td>${isHcgs ? `<input type="checkbox" class="dchk" data-id="${esc(e.id)}">` : ""}</td>
       <td>${i+1}</td>
       <td class="name">${esc(e.nrp)}</td>
       <td class="name">${esc(e.nama)}</td>
@@ -826,7 +875,8 @@ function renderData(){
       <td>${esc(e.jam)}</td>
       <td>${esc(e.nomorST)}</td>
       <td>${isHcgs ? `<button class="danger" data-del="${esc(e.id)}">Hapus</button>` : ""}</td>
-    </tr>`).join("") || `<tr><td colspan="13">Belum ada data.</td></tr>`;
+    </tr>`).join("") || `<tr><td colspan="14">Belum ada data.</td></tr>`;
+  $("dAll").checked = false;
 }
 
 async function refreshData(){
@@ -840,6 +890,20 @@ async function refreshData(){
 }
 
 $("d_refresh").addEventListener("click", refreshData);
+$("dAll").addEventListener("change", e => document.querySelectorAll(".dchk").forEach(c => c.checked = e.target.checked));
+$("d_delSel").addEventListener("click", async () => {
+  const ids = [...document.querySelectorAll(".dchk:checked")].map(x => x.getAttribute("data-id"));
+  if (!ids.length) { flash("msgData", "Centang data yang akan dihapus.", true); return; }
+  if (!confirm("Hapus " + ids.length + " data terpilih?")) return;
+  try {
+    await api("deleteBatch", { ids: JSON.stringify(ids) });
+    await loadEntries();
+    renderData();
+    flash("msgData", ids.length + " data terpilih sudah dihapus.");
+  } catch (err) {
+    flash("msgData", "Gagal menghapus: " + err.message, true);
+  }
+});
 $("d_dept").addEventListener("change", renderData);
 $("d_tgl").addEventListener("change", renderData);
 $("d_clear").addEventListener("click", () => { $("d_tgl").value = ""; renderData(); });
