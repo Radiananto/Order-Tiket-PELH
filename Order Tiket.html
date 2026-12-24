@@ -358,20 +358,20 @@ REF_AIR.forEach(([, items]) => items.sort((a, b) =>
   a.split(" – ")[1].localeCompare(b.split(" – ")[1], "id")));
 
 const REF_KA = [
-  "Kertapati – KPT",
-  "Lahat – kode belum diisi",
-  "Muara Enim – kode belum diisi",
-  "Prabumulih – kode belum diisi",
-  "Lubuk Linggau – LLG",
-  "Padalarang – PLD",
-  "Bandung – BD"
+  "BD – Bandung",
+  "KPT – Kertapati",
+  "LT – Lahat",
+  "LLG – Lubuk Linggau",
+  "ME – Muara Enim",
+  "PLD – Padalarang",
+  "PBM – Prabumulih"
 ];
 
 function renderRefPanel(){
   let html;
   if ($("f_moda").value === "Kereta") {
     html = `<h4>Kode Stasiun</h4><ul>${REF_KA.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
-      <div class="note">Kode yang masih "belum diisi" bisa dilengkapi sesuai data stasiun dari KAI.</div>`;
+      <div class="note">Pastikan kode stasiun sesuai dengan tiket yang dipesan.</div>`;
   } else {
     html = `<h4>Kode Bandara (IATA)</h4>` + REF_AIR.map(([wilayah, items]) =>
       `<h5>${esc(wilayah)}</h5><ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`).join("") +
