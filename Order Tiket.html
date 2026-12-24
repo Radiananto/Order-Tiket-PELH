@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:search" content="Aplikasi order tiket pesawat dan kereta karyawan dengan input admin departemen, tarik data HCGS, tabel vendor, dan manifest keberangkatan.">
+<title>Order Tiket Karyawan</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  :root{--bg:#f4f6f8;--card:#fff;--line:#d9dee5;--accent:#1f6feb;--ok:#1a7f37;--txt:#1d2430;--muted:#66707d}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--txt);font-size:14px}
+  header{background:#1f2d3d;color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:18px}
+  header p{margin:4px 0 0;font-size:12px;opacity:.8}
+  header .who{font-size:12px;opacity:.9}
+  main{max-width:1200px;margin:16px auto;padding:0 12px 40px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px}
+  .tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+  button{padding:7px 12px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;font-size:13px}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button:disabled{opacity:.6;cursor:wait}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{color:#fff;opacity:.9}
+  button.danger{color:#b42318;border-color:#f5c2bd}
+  .tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+  input,select{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:6px;font-size:13px;background:#fff}
+  .inline select,.inline input{width:auto}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .msg{color:var(--ok);font-size:13px;min-height:18px;margin-top:8px}
+  .msg.err{color:#b42318}
+  .hint{color:var(--muted);font-size:12px;margin:0 0 10px}
+  .hidden{display:none !important}
+  .table-wrap{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  th,td{border:1px solid var(--line);padding:5px 7px;text-align:center;white-space:nowrap}
+  th{background:#eef2f6;font-weight:bold}
+  td.name,th.name{text-align:left}
+  .cap{background:#fff;padding:14px;color:#1d2430}
+  .cap h2{margin:0 0 4px;font-size:16px;text-align:center}
+  .cap .sub{margin:0 0 10px;text-align:center;color:#444;font-size:13px}
+  .login{max-width:420px;margin:40px auto}
+  .req{color:#b42318}
+  .leg{border:1px dashed var(--line);border-radius:8px;padding:10px;margin-top:10px}
+  .legtitle{font-weight:bold;font-size:13px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Order Tiket Karyawan</h1>
+    <p>Input request tiket dan manifest keberangkatan</p>
+  </div>
+  <div id="whoBox" class="hidden" style="display:flex;gap:10px;align-items:center">
+    <span class="who" id="whoText"></span>
+    <button id="logoutBtn">Keluar</button>
+  </div>
+</header>
+
+<main>
+  <!-- LOGIN -->
+  <section id="loginView" class="card login">
+    <h2 style="margin:0 0 12px;font-size:16px">Masuk</h2>
+    <label>Peran</label>
+    <select id="l_role">
+      <option value="dept">Admin Departemen</option>
+      <option value="hcgs">HCGS</option>
+    </select>
+    <div id="l_deptWrap" style="margin-top:10px">
+      <label>Departemen</label>
+      <select id="l_dept"></select>
+    </div>
+    <div id="l_codeWrap" style="margin-top:10px">
+      <label>Kode akses</label>
+      <input type="password" id="l_code">
+    </div>
+    <div class="actions"><button class="primary" id="loginBtn">Masuk</button></div>
+    <div id="loginMsg" class="msg err"></div>
+  </section>
+
+  <!-- APLIKASI -->
+  <section id="appView" class="hidden">
+    <div class="card">
+      <div class="tabs">
+        <button id="tabInput" class="active">Input</button>
+        <button id="tabData">Data</button>
+        <button id="tabVendor" class="hidden">Tabel Vendor</button>
+        <button id="tabManifest" class="hidden">Manifest</button>
+      </div>
+
+      <!-- INPUT -->
+      <div id="viewInput">
+        <p class="hint">Isi NRP terlebih dahulu. Jika karyawan sudah pernah diinput, data dasarnya terisi otomatis. Satu baris = satu perjalanan.</p>
+        <div class="grid">
+          <div><label>Pemesanan Tiket</label>
+            <select id="f_moda"><option value="Pesawat">Tiket Pesawat</option><option value="Kereta">Tiket Kereta</option></select></div>
+          <div><label>Tipe</label>
+            <select id="f_tipe"><option>Offsite</option><option>Onsite</option><option>Tugas</option></select></div>
+          <div><label>Departemen</label><select id="f_dept"></select></div>
+          <div><label>NRP <span class="req">*</span></label><input id="f_nrp" placeholder="KB21066"></div>
+          <div><label>Nama <span class="req">*</span></label><input id="f_nama"></div>
+          <div><label>NIK <span class="req">*</span></label><input id="f_nik"></div>
+          <div><label>No. Handphone <span class="req">*</span></label><input id="f_hp"></div>
+          <div><label>Tanggal Lahir <span class="req">*</span></label><input id="f_tglLahir" placeholder="dd/mm/yyyy"></div>
+          <div><label>Posisi <span class="req">*</span></label><input id="f_posisi"></div>
+          
+          
+          
+          
+          
+          
+        </div>
+        <div id="legs"></div>
+        <div class="actions">
+          <button id="addLegBtn">+ Tambah perjalanan</button>
+          <span id="legCountTxt" class="hint"></span>
+        </div>
+        <div class="actions">
+          <button class="primary" id="addBtn">Kirim request</button>
+          <button id="clearFormBtn">Kosongkan form</button>
+        </div>
+        <div id="msgInput" class="msg"></div>
+      </div>
+
+      <!-- DATA -->
+      <div id="viewData" class="hidden">
+        <p class="hint" id="dataHint"></p>
+        <div class="actions" style="margin-top:0">
+          <div id="filterDeptWrap" class="inline" style="display:flex;gap:6px;align-items:center">
+            <label style="margin:0">Departemen:</label>
+            <select id="d_dept"></select>
+          </div>
+          <label style="margin:0">Tanggal berangkat:</label>
+          <input type="date" id="d_tgl" style="width:auto">
+          <button id="d_clear">Semua tanggal</button>
+          <button class="primary" id="d_refresh">Tarik data terbaru</button>
+        </div>
+        <div id="msgData" class="msg"></div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr>
+              <th>No</th><th class="name">NRP</th><th class="name">Nama</th><th>Dept</th><th>Tipe</th><th>Moda</th>
+              <th>Tgl Berangkat</th><th>Asal</th><th>Tujuan</th><th>Provider</th><th>Jam</th><th>Nomor ST</th><th id="thAksi"></th>
+            </tr></thead>
+            <tbody id="dataBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TABEL VENDOR -->
+      <div id="viewVendor" class="hidden">
+        <p class="hint">Tabel ini bisa disalin lalu ditempel ke email vendor (Ctrl+V tetap berbentuk tabel).</p>
+        <div class="actions" style="margin-top:0">
+          <label style="margin:0">Moda:</label>
+          <select id="v_moda" style="width:auto"><option>Semua</option><option>Pesawat</option><option>Kereta</option></select>
+          <label style="margin:0">Tipe:</label>
+          <select id="v_tipe" style="width:auto"><option>Semua</option><option>Offsite</option><option>Onsite</option><option>Tugas</option></select>
+        </div>
+        <div class="actions">
+          <button class="primary" id="copyVendorBtn">Salin tabel untuk email vendor</button>
+          <button id="csvVendorBtn">Unduh CSV</button>
+        </div>
+        <div id="msgVendor" class="msg"></div>
+        <div class="table-wrap" style="margin-top:10px"><div id="vendorPreview"></div></div>
+      </div>
+
+      <!-- MANIFEST -->
+      <div id="viewManifest" class="hidden">
+        <p class="hint">Pilih tanggal keberangkatan dan moda untuk melihat manifest. Gambar bisa dibagikan ke WhatsApp.</p>
+        <div class="actions" style="margin-top:0">
+          <label style="margin:0">Tanggal berangkat:</label>
+          <input type="date" id="m_tgl" style="width:auto">
+          <label style="margin:0">Moda:</label>
+          <select id="m_moda" style="width:auto"><option>Pesawat</option><option>Kereta</option></select>
+        </div>
+        <div class="actions">
+          <button class="primary" id="shareManifestBtn">Bagikan gambar manifest ke WA</button>
+        </div>
+        <div id="msgManifest" class="msg"></div>
+        <div class="table-wrap" style="margin-top:10px"><div id="manifestCapture" class="cap"></div></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+/* ===== KONFIGURASI ===== */
+const API = "https://script.google.com/macros/s/AKfycbwIF1nZk__-2zEMubKQ2YD75Eif1tMHBiJNF_9YCn2lF4htaTydGOBz2gksW6MzJAIx/exec";
+// Daftar departemen. Kode akses per departemen diatur di Script Properties (DEPT_CODES).
+const DEPT_LIST = ["Plant - SM","Eng - Prod","SHE","FAT","Project Management","HCGS"];
+
+/* ===== STATE ===== */
+const $ = id => document.getElementById(id);
+let session = null;   // { role, dept, code }
+let entries = [];     // semua data yang boleh dilihat peran ini
+
+const FIELDS = ["tipe","moda","dept","nrp","nama","nik","hp","tglLahir","posisi","tglBerangkat","asal","tujuan","provider","jam","nomorST"];
+
+function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function fmtDate(v){ if(!v) return ""; const [y,m,d]=String(v).split("-"); return d && m && y ? d+"/"+m+"/"+y : v; }
+function fmtRp(n){ return n ? Number(n).toLocaleString("id-ID") : ""; }
+function flash(id, text, isErr){
+  const el = $(id);
+  el.textContent = text;
+  el.classList.toggle("err", !!isErr);
+  setTimeout(() => { if (el.textContent === text) el.textContent = ""; }, 3000);
+}
+
+/* ===== API ===== */
+function api(action, extra){
+  return new Promise((resolve, reject) => {
+    if (!API || API.startsWith("PASTE_")) {
+      reject(new Error("URL Apps Script belum diisi di halaman (variabel API)."));
+      return;
+    }
+    const cb = "tiketcb_" + Date.now() + "_" + Math.floor(Math.random() * 1e6);
+    const q = new URLSearchParams({ action, ...extra });
+    if (session) {
+      q.set("role", session.role);
+      q.set("code", session.code);
+      if (session.dept) q.set("dept", session.dept);
+    }
+    q.set("callback", cb);
+
+    const s = document.createElement("script");
+    const timer = setTimeout(() => { cleanup(); reject(new Error("Waktu habis. Cek koneksi internet.")); }, 25000);
+    function cleanup(){ clearTimeout(timer); delete window[cb]; s.remove(); }
+
+    window[cb] = j => {
+      cleanup();
+      if (!j.ok) reject(new Error(j.error || "Gagal"));
+      else resolve(j);
+    };
+    s.onerror = () => {
+      cleanup();
+      reject(new Error("Tidak bisa terhubung ke Apps Script. Pastikan deployment 'Who has access: Anyone' dan versi terbaru sudah di-deploy."));
+    };
+    s.src = API + "?" + q.toString();
+    document.head.appendChild(s);
+  });
+}
+
+async function loadEntries(){
+  const j = await api("list");
+  entries = j.rows || [];
+}
+
+/* ===== LOGIN ===== */
+function fillDeptSelect(sel, list, withAll){
+  const opts = (withAll ? ['<option value="">Semua</option>'] : []).concat(list.map(d => `<option>${esc(d)}</option>`));
+  sel.innerHTML = opts.join("");
+}
+
+fillDeptSelect($("l_dept"), DEPT_LIST);
+fillDeptSelect($("f_dept"), DEPT_LIST);
+fillDeptSelect($("d_dept"), DEPT_LIST, true);
+
+function syncLoginFields(){
+  const isDept = $("l_role").value === "dept";
+  $("l_deptWrap").classList.toggle("hidden", !isDept);
+  $("l_codeWrap").classList.toggle("hidden", isDept);
+}
+$("l_role").addEventListener("change", syncLoginFields);
+
+$("loginBtn").addEventListener("click", async () => {
+  const role = $("l_role").value;
+  $("loginBtn").disabled = true;
+  try {
+    if (role === "dept") {
+      const dept = $("l_dept").value;
+      if (!dept) throw new Error("Pilih departemen.");
+      session = { role: "dept", dept, code: "" };
+    } else {
+      const code = $("l_code").value;
+      if (!code) throw new Error("Isi kode akses HCGS.");
+      await api("login", { role: "hcgs", code });
+      session = { role: "hcgs", dept: "", code };
+    }
+    sessionStorage.setItem("tiket-session", JSON.stringify(session));
+    await enterApp();
+  } catch (e) {
+    flash("loginMsg", e.message || "Gagal masuk.", true);
+  } finally {
+    $("loginBtn").disabled = false;
+  }
+});
+
+$("logoutBtn").addEventListener("click", () => {
+  sessionStorage.removeItem("tiket-session");
+  session = null;
+  location.reload();
+});
+
+/* ===== PENGATURAN TAMPILAN SESUAI PERAN ===== */
+async function enterApp(){
+  $("loginView").classList.add("hidden");
+  $("appView").classList.remove("hidden");
+  $("whoBox").classList.remove("hidden");
+  $("whoBox").style.display = "flex";
+  const isHcgs = session.role === "hcgs";
+  $("whoText").textContent = isHcgs ? "HCGS" : "Admin " + session.dept;
+
+  // Admin departemen: hanya Input. HCGS: semua tab.
+  $("tabData").classList.toggle("hidden", !isHcgs);
+  $("tabVendor").classList.toggle("hidden", !isHcgs);
+  $("tabManifest").classList.toggle("hidden", !isHcgs);
+  $("tabData").textContent = "Tarik Data";
+  $("thAksi").textContent = "Aksi";
+  $("dataHint").textContent = "Data hasil input seluruh admin departemen. Tarik data terbaru untuk melihat input terbaru.";
+
+  if (!isHcgs) {
+    fillDeptSelect($("f_dept"), [session.dept]);
+    $("f_dept").value = session.dept;
+    $("f_dept").disabled = true;
+  } else {
+    fillDeptSelect($("f_dept"), DEPT_LIST);
+    $("f_dept").disabled = false;
+    try { await loadEntries(); } catch (e) { flash("msgInput", e.message, true); }
+  }
+  showTab("input");
+}
+
+/* ===== TABS ===== */
+const TABS = { input: ["tabInput","viewInput"], data: ["tabData","viewData"], vendor: ["tabVendor","viewVendor"], manifest: ["tabManifest","viewManifest"] };
+function showTab(name){
+  Object.entries(TABS).forEach(([k, [btn, view]]) => {
+    $(view).classList.toggle("hidden", k !== name);
+    $(btn).classList.toggle("active", k === name);
+  });
+  if (name === "data") renderData();
+  if (name === "vendor") renderVendor();
+  if (name === "manifest") renderManifest();
+}
+$("tabInput").addEventListener("click", () => showTab("input"));
+$("tabData").addEventListener("click", async () => { await refreshData(); showTab("data"); });
+$("tabVendor").addEventListener("click", () => showTab("vendor"));
+$("tabManifest").addEventListener("click", () => showTab("manifest"));
+
+/* ===== PEMESANAN & PERJALANAN ===== */
+const PROVIDERS = {
+  Pesawat: ["Batik Air","Garuda Indonesia","Lion Air","Pelita Air","Super Air Jet"],
+  Kereta: ["KAI","Whoosh"]
+};
+const LABELS = {
+  Pesawat: { asal: "Asal Bandara", tujuan: "Tujuan Bandara", prov: "Maskapai" },
+  Kereta:  { asal: "Asal Stasiun", tujuan: "Tujuan Stasiun", prov: "Provider" }
+};
+const MAX_LEG = 4;
+const LEG_FIELDS = ["tglBerangkat","asal","tujuan","provider","jam","nomorST"];
+const LEG_REQ = ["tglBerangkat","asal","tujuan","provider","jam"];
+const COMMON_REQ = [["nrp","NRP"],["nama","Nama"],["nik","NIK"],["hp","No. Handphone"],["tglLahir","Tanggal Lahir"],["posisi","Posisi"]];
+let legCount = 1;
+
+function curLabels(){ return LABELS[$("f_moda").value] || LABELS.Pesawat; }
+
+function legBlockHTML(i){
+  const L = curLabels();
+  const provOpts = (PROVIDERS[$("f_moda").value] || []).map(x => `<option>${esc(x)}</option>`).join("");
+  const title = i === 0 ? "Perjalanan" : "Perjalanan tambahan " + i;
+  return `<div class="leg" data-leg="${i}">
+    <div class="legtitle">${title}</div>
+    <div class="grid">
+      <div><label>Tanggal Berangkat <span class="req">*</span></label><input type="date" class="lg" data-k="tglBerangkat"></div>
+      <div><label>${L.asal} <span class="req">*</span></label><input class="lg" data-k="asal"></div>
+      <div><label>${L.tujuan} <span class="req">*</span></label><input class="lg" data-k="tujuan"></div>
+      <div><label>${L.prov} <span class="req">*</span></label><select class="lg" data-k="provider"><option value="">-- pilih --</option>${provOpts}</select></div>
+      <div><label>Jam <span class="req">*</span></label><input class="lg" data-k="jam" placeholder="06:00-07:50"></div>
+      <div><label>Nomor ST</label><input class="lg" data-k="nomorST"></div>
+    </div>
+  </div>`;
+}
+
+function readLegValues(){
+  return [...document.querySelectorAll("#legs .leg")].map(b => {
+    const o = {};
+    b.querySelectorAll(".lg").forEach(x => o[x.dataset.k] = x.value);
+    return o;
+  });
+}
+
+function renderLegs(){
+  const prev = readLegValues();
+  const n = Math.max(1, legCount);
+  $("legs").innerHTML = Array.from({ length: n }, (_, i) => legBlockHTML(i)).join("");
+  document.querySelectorAll("#legs .leg").forEach((b, i) => {
+    const pv = prev[i] || {};
+    b.querySelectorAll(".lg").forEach(x => { if (pv[x.dataset.k] !== undefined) x.value = pv[x.dataset.k]; });
+  });
+  $("addLegBtn").disabled = legCount >= MAX_LEG;
+  $("legCountTxt").textContent = "Perjalanan tambahan: " + (legCount - 1) + " dari 3";
+}
+
+$("f_moda").addEventListener("change", renderLegs);
+
+$("addLegBtn").addEventListener("click", () => {
+  if (legCount >= MAX_LEG) return;
+  legCount++;
+  renderLegs();
+});
+
+/* ===== INPUT ===== */
+function readCommon(){
+  const o = {};
+  ["tipe","moda","dept","nrp","nama","nik","hp","tglLahir","posisi"].forEach(k => o[k] = $("f_"+k).value.trim());
+  o.nrp = o.nrp.toUpperCase();
+  return o;
+}
+
+function legs(){
+  return readLegValues().map(v => {
+    const o = {};
+    LEG_FIELDS.forEach(k => o[k] = (v[k] || "").trim());
+    return o;
+  });
+}
+
+function legActive(o){ return LEG_FIELDS.some(k => o[k]); }
+
+function clearForm(){
+  ["nrp","nama","nik","hp","tglLahir","posisi"].forEach(k => $("f_"+k).value = "");
+  legCount = 1;
+  $("legs").innerHTML = "";
+  renderLegs();
+}
+
+async function lookupNrp(){
+  const nrp = $("f_nrp").value.trim().toUpperCase();
+  $("f_nrp").value = nrp;
+  if (!nrp) return;
+  try {
+    const j = await api("employee", { nrp });
+    if (j.found) {
+      const d = j.data;
+      $("f_nama").value = d.nama || "";
+      $("f_nik").value = d.nik || "";
+      $("f_hp").value = d.hp || "";
+      $("f_tglLahir").value = d.tglLahir || "";
+      $("f_posisi").value = d.posisi || "";
+      flash("msgInput", "Data karyawan ditemukan di database.");
+    } else {
+      ["nama","nik","hp","tglLahir","posisi"].forEach(k => $("f_"+k).value = "");
+      flash("msgInput", "NRP tidak ada di database. Isi data karyawan secara manual.", true);
+    }
+  } catch (err) {
+    flash("msgInput", "Gagal mengambil data karyawan: " + err.message, true);
+  }
+}
+$("f_nrp").addEventListener("change", lookupNrp);
+
+$("addBtn").addEventListener("click", async () => {
+  const c = readCommon();
+  const L = curLabels();
+  const missing = [];
+  COMMON_REQ.forEach(([k, label]) => { if (!c[k]) missing.push(label); });
+
+  const labelOf = { tglBerangkat: "Tanggal Berangkat", asal: L.asal, tujuan: L.tujuan, provider: L.prov, jam: "Jam" };
+  const toSend = [];
+  legs().forEach((o, i) => {
+    if (i > 0 && !legActive(o)) return;
+    toSend.push(o);
+    LEG_REQ.forEach(k => { if (!o[k]) missing.push(labelOf[k] + " (perjalanan " + (i+1) + ")"); });
+  });
+
+  if (missing.length) {
+    flash("msgInput", "Belum bisa dikirim. Wajib diisi: " + missing.join(", "), true);
+    return;
+  }
+
+  const base = Date.now() + "-" + Math.floor(Math.random() * 1000);
+  $("addBtn").disabled = true;
+  try {
+    for (let idx = 0; idx < toSend.length; idx++) {
+      const entry = {
+        ...c,
+        ...toSend[idx],
+        dept: session.role === "dept" ? session.dept : c.dept,
+        id: base + "-" + idx
+      };
+      await api("submit", { entry: JSON.stringify(entry) });
+    }
+    if (session.role === "hcgs") await loadEntries();
+    clearForm();
+    flash("msgInput", "Request terkirim (" + toSend.length + " perjalanan).");
+  } catch (err) {
+    flash("msgInput", "Gagal mengirim: " + err.message, true);
+  } finally {
+    $("addBtn").disabled = false;
+  }
+});
+
+$("clearFormBtn").addEventListener("click", clearForm);
+
+/* ===== DATA ===== */
+function sorted(list){
+  return [...list].sort((a,b) => (a.moda+a.tglBerangkat+a.jam).localeCompare(b.moda+b.tglBerangkat+b.jam) || a.nama.localeCompare(b.nama));
+}
+
+function dataFiltered(){
+  const dept = session.role === "hcgs" ? $("d_dept").value : session.dept;
+  const tgl = $("d_tgl").value;
+  return sorted(entries).filter(e => (!dept || e.dept === dept) && (!tgl || e.tglBerangkat === tgl));
+}
+
+function renderData(){
+  const list = dataFiltered();
+  const isHcgs = session.role === "hcgs";
+  $("dataBody").innerHTML = list.map((e, i) => `<tr>
+      <td>${i+1}</td>
+      <td class="name">${esc(e.nrp)}</td>
+      <td class="name">${esc(e.nama)}</td>
+      <td>${esc(e.dept)}</td>
+      <td>${esc(e.tipe)}</td>
+      <td>${esc(e.moda)}</td>
+      <td>${fmtDate(e.tglBerangkat)}</td>
+      <td>${esc(e.asal)}</td>
+      <td>${esc(e.tujuan)}</td>
+      <td>${esc(e.provider)}</td>
+      <td>${esc(e.jam)}</td>
+      <td>${esc(e.nomorST)}</td>
+      <td>${isHcgs ? `<button class="danger" data-del="${esc(e.id)}">Hapus</button>` : ""}</td>
+    </tr>`).join("") || `<tr><td colspan="13">Belum ada data.</td></tr>`;
+}
+
+async function refreshData(){
+  try {
+    await loadEntries();
+    renderData();
+    flash("msgData", "Data terbaru sudah ditarik (" + entries.length + " baris).");
+  } catch (e) {
+    flash("msgData", "Gagal menarik data: " + e.message, true);
+  }
+}
+
+$("d_refresh").addEventListener("click", refreshData);
+$("d_dept").addEventListener("change", renderData);
+$("d_tgl").addEventListener("change", renderData);
+$("d_clear").addEventListener("click", () => { $("d_tgl").value = ""; renderData(); });
+
+$("dataBody").addEventListener("click", async e => {
+  const id = e.target.getAttribute("data-del");
+  if (!id || session.role !== "hcgs") return;
+  if (!confirm("Hapus request ini?")) return;
+  try {
+    await api("delete", { id });
+    await loadEntries();
+    renderData();
+    flash("msgData", "Request dihapus.");
+  } catch (err) {
+    flash("msgData", "Gagal menghapus: " + err.message, true);
+  }
+});
+
+/* ===== TABEL VENDOR (HCGS) ===== */
+const VENDOR_COLS = ["No","NRP","Nama","NIK","No. HP","Tgl Lahir","Dept","Tipe","Moda","Tgl Berangkat","Asal","Tujuan","Maskapai / Provider","Jam","Nomor ST"];
+
+function vendorFiltered(){
+  const m = $("v_moda").value, t = $("v_tipe").value;
+  return sorted(entries).filter(e => (m === "Semua" || e.moda === m) && (t === "Semua" || e.tipe === t));
+}
+
+function vendorRows(list){
+  return list.map((e, i) => [
+    i+1, e.nrp, e.nama, e.nik, e.hp, e.tglLahir, e.dept, e.tipe, e.moda,
+    fmtDate(e.tglBerangkat), e.asal, e.tujuan, e.provider, e.jam, e.nomorST
+  ]);
+}
+
+function vendorHTML(list){
+  const head = VENDOR_COLS.map(c => `<th style="border:1px solid #999;background:#eef2f6;padding:4px 6px">${esc(c)}</th>`).join("");
+  const body = vendorRows(list).map(r => `<tr>${r.map(v => `<td style="border:1px solid #999;padding:4px 6px">${esc(v)}</td>`).join("")}</tr>`).join("");
+  return `<table style="border-collapse:collapse;font-family:Arial;font-size:12px"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function renderVendor(){ $("vendorPreview").innerHTML = vendorHTML(vendorFiltered()); }
+["v_moda","v_tipe"].forEach(id => $(id).addEventListener("change", renderVendor));
+
+$("copyVendorBtn").addEventListener("click", async () => {
+  const list = vendorFiltered();
+  if (!list.length) { flash("msgVendor", "Belum ada data untuk disalin.", true); return; }
+  const html = vendorHTML(list);
+  const text = [VENDOR_COLS.join("\t"), ...vendorRows(list).map(r => r.join("\t"))].join("\n");
+  try {
+    await navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob([html], { type: "text/html" }),
+      "text/plain": new Blob([text], { type: "text/plain" })
+    })]);
+    flash("msgVendor", "Tabel tersalin. Tinggal tempel (Ctrl+V) ke email.");
+  } catch(err) {
+    try {
+      await navigator.clipboard.writeText(text);
+      flash("msgVendor", "Tersalin sebagai teks. Rapikan kolomnya di email.");
+    } catch(e2) {
+      flash("msgVendor", "Gagal menyalin. Gunakan Unduh CSV.", true);
+    }
+  }
+});
+
+$("csvVendorBtn").addEventListener("click", () => {
+  const list = vendorFiltered();
+  const csv = [VENDOR_COLS, ...vendorRows(list)].map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(",")).join("\n");
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "tabel-vendor-tiket.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+/* ===== MANIFEST (HCGS) ===== */
+function renderManifest(){
+  const d = $("m_tgl").value;
+  const m = $("m_moda").value;
+  const list = sorted(entries).filter(e => e.tglBerangkat === d && e.moda === m);
+  const sub = d ? fmtDate(d) : "Pilih tanggal keberangkatan";
+  const rows = list.map((e, i) => `<tr>
+      <td>${i+1}</td><td class="name">${esc(e.nrp)}</td><td class="name">${esc(e.nama)}</td>
+      <td>${esc(e.dept)}</td><td>${esc(e.tipe)}</td><td>${esc(e.asal)}</td><td>${esc(e.tujuan)}</td>
+      <td>${esc(e.provider)}</td><td>${esc(e.jam)}</td>
+    </tr>`).join("");
+  $("manifestCapture").innerHTML = `
+    <h2>MANIFEST KEBERANGKATAN ${esc(m.toUpperCase())}</h2>
+    <p class="sub">${esc(sub)}</p>
+    <table>
+      <thead><tr><th>No</th><th class="name">NRP</th><th class="name">Nama</th><th>Dept</th><th>Tipe</th><th>Asal</th><th>Tujuan</th><th>Maskapai / Provider</th><th>Jam</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="9">Tidak ada penumpang untuk tanggal dan moda ini.</td></tr>`}</tbody>
+    </table>
+    <p class="sub" style="margin-top:8px">Total penumpang: <b>${list.length}</b></p>`;
+}
+["m_tgl","m_moda"].forEach(id => $(id).addEventListener("change", renderManifest));
+
+$("shareManifestBtn").addEventListener("click", async () => {
+  if (!$("m_tgl").value) { flash("msgManifest", "Pilih tanggal keberangkatan dulu.", true); return; }
+  if (typeof html2canvas === "undefined") { flash("msgManifest", "Pembuat gambar belum termuat. Cek koneksi internet.", true); return; }
+  try {
+    const canvas = await html2canvas($("manifestCapture"), { scale: 2, backgroundColor: "#ffffff" });
+    const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+    const fname = "manifest-" + $("m_moda").value.toLowerCase() + "-" + $("m_tgl").value + ".png";
+    const file = new File([blob], fname, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Manifest Keberangkatan" });
+      flash("msgManifest", "Gambar dibagikan.");
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = fname;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    flash("msgManifest", "Gambar sudah diunduh. Lampirkan di WhatsApp.");
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    flash("msgManifest", "Gagal membuat gambar. Coba lagi.", true);
+  }
+});
+
+/* ===== START ===== */
+$("m_tgl").value = new Date().toISOString().slice(0,10);
+syncLoginFields();
+renderLegs();
+
+(async () => {
+  const saved = sessionStorage.getItem("tiket-session");
+  if (saved) {
+    try { session = JSON.parse(saved); await enterApp(); return; } catch(e) { session = null; }
+  }
+})();
+</script>
+</body>
+</html>
