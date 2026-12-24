@@ -221,6 +221,7 @@ const DEPT_LIST = ["Plant & SM","Project Management","HCGS & FAT","Eng & Prod","
 /* ===== STATE ===== */
 const $ = id => document.getElementById(id);
 let session = null;   // { role, dept, code }
+let dbDeptFor = null; // { nrp, dept } departemen dari database untuk NRP yang diisi
 let entries = [];     // semua data yang boleh dilihat peran ini
 
 const FIELDS = ["tipe","moda","dept","nrp","nama","nik","hp","tglLahir","posisi","tglBerangkat","asal","tujuan","provider","jam","nomorST"];
@@ -338,9 +339,9 @@ async function enterApp(){
   $("dataHint").textContent = "Data hasil input seluruh admin departemen. Tarik data terbaru untuk melihat input terbaru.";
 
   if (!isHcgs) {
-    fillDeptSelect($("f_dept"), [session.dept]);
+    fillDeptSelect($("f_dept"), DEPT_LIST);
     $("f_dept").value = session.dept;
-    $("f_dept").disabled = true;
+    $("f_dept").disabled = false;
   } else {
     fillDeptSelect($("f_dept"), DEPT_LIST);
     $("f_dept").disabled = false;
@@ -484,6 +485,11 @@ function legs(){
 
 function legActive(o){ return LEG_DATA.some(k => o[k]); }
 
+// Departemen mengikuti database (berdasarkan NRP); jika tidak ada, pakai pilihan di form
+function deptFor(nrp, fallback){
+  return dbDeptFor && dbDeptFor.nrp === nrp ? dbDeptFor.dept : fallback;
+}
+
 function clearForm(){
   ["nrp","nama","nik","hp","tglLahir","posisi"].forEach(k => $("f_"+k).value = "");
   legCount = 1;
@@ -494,6 +500,8 @@ function clearForm(){
 async function lookupNrp(){
   const nrp = $("f_nrp").value.trim().toUpperCase();
   $("f_nrp").value = nrp;
+  dbDeptFor = null;
+  $("f_dept").disabled = false;
   if (!nrp) return;
   try {
     const j = await api("employee", { nrp });
@@ -506,20 +514,17 @@ async function lookupNrp(){
       $("f_posisi").value = d.posisi || "";
       if (d.dept) {
         const canon = canonName(DEPT_LIST, d.dept) || d.dept;
-        if (session.role === "hcgs") {
-          if (!DEPT_LIST.includes(canon)) {
-            $("f_dept").insertAdjacentHTML("beforeend", `<option>${esc(canon)}</option>`);
-          }
-          $("f_dept").value = canon;
-        } else if (canon !== session.dept) {
-          flash("msgInput", "Departemen di database (" + canon + ") berbeda dengan departemen Anda. Periksa kembali.", true);
-          return;
+        if (!DEPT_LIST.includes(canon)) {
+          $("f_dept").insertAdjacentHTML("beforeend", `<option>${esc(canon)}</option>`);
         }
+        $("f_dept").value = canon;
+        $("f_dept").disabled = true;
+        dbDeptFor = { nrp, dept: canon };
       }
       flash("msgInput", "Data karyawan ditemukan di database.");
     } else {
       ["nama","nik","hp","tglLahir","posisi"].forEach(k => $("f_"+k).value = "");
-      flash("msgInput", "NRP tidak ada di database. Isi data karyawan secara manual.", true);
+      flash("msgInput", "NRP tidak ada di database. Isi data karyawan dan pilih departemen secara manual.", true);
     }
   } catch (err) {
     flash("msgInput", "Gagal mengambil data karyawan: " + err.message, true);
@@ -552,7 +557,7 @@ $("addBtn").addEventListener("click", async () => {
     const arr = toSend.map((o, idx) => ({
       ...c,
       ...o,
-      dept: session.role === "dept" ? session.dept : c.dept,
+      dept: deptFor(c.nrp, c.dept),
       id: base + "-" + idx
     }));
     await api("submitBatch", { entries: JSON.stringify(arr) });
@@ -676,7 +681,6 @@ function validateTrip(trip){
                 ["tujuan","Tujuan"],["provider","Maskapai/Provider"],["jam","Jam"]];
   need.forEach(([k, label]) => { if (!trip[k]) errs.push(label + " kosong"); });
   if (trip.dept && !DEPT_LIST.includes(trip.dept)) errs.push("Departemen tidak dikenal");
-  if (session && session.role === "dept" && trip.dept !== session.dept) errs.push("Departemen bukan " + session.dept);
   const provs = PROVIDERS[trip.moda] || [];
   if (trip.provider && !provs.includes(trip.provider)) errs.push("Provider tidak ada di daftar " + trip.moda);
   if (/E\+/i.test(trip.nik)) errs.push("NIK berformat angka ilmiah");
