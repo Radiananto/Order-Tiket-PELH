@@ -537,15 +537,13 @@ $("addBtn").addEventListener("click", async () => {
   const base = Date.now() + "-" + Math.floor(Math.random() * 1000);
   $("addBtn").disabled = true;
   try {
-    for (let idx = 0; idx < toSend.length; idx++) {
-      const entry = {
-        ...c,
-        ...toSend[idx],
-        dept: session.role === "dept" ? session.dept : c.dept,
-        id: base + "-" + idx
-      };
-      await api("submit", { entry: JSON.stringify(entry) });
-    }
+    const arr = toSend.map((o, idx) => ({
+      ...c,
+      ...o,
+      dept: session.role === "dept" ? session.dept : c.dept,
+      id: base + "-" + idx
+    }));
+    await api("submitBatch", { entries: JSON.stringify(arr) });
     if (session.role === "hcgs") await loadEntries();
     clearForm();
     flash("msgInput", "Request terkirim (" + toSend.length + " perjalanan).");
@@ -735,16 +733,18 @@ $("batchSendBtn").addEventListener("click", async () => {
   $("batchSendBtn").disabled = true;
   const base = Date.now() + "-" + Math.floor(Math.random() * 1000);
   let ok = 0, fail = 0;
-  for (let i = 0; i < valid.length; i++) {
-    const t = valid[i].trip;
-    const entry = {
-      dept: t.dept, tipe: t.tipe, moda: t.moda, nrp: t.nrp, nama: t.nama, nik: t.nik, hp: t.hp,
-      tglLahir: t.tglLahir, posisi: t.posisi, tglBerangkat: t.tglBerangkat, asal: t.asal, tujuan: t.tujuan,
-      provider: t.provider, jam: t.jam, nomorST: t.nomorST, id: base + "-b" + i
-    };
-    flash("batchMsg", "Mengirim " + (i + 1) + " dari " + valid.length + "...");
-    try { await api("submit", { entry: JSON.stringify(entry) }); ok++; }
-    catch (err) { fail++; }
+  for (let i = 0; i < valid.length; i += 10) {
+    const chunk = valid.slice(i, i + 10).map((r, k) => {
+      const t = r.trip;
+      return {
+        dept: t.dept, tipe: t.tipe, moda: t.moda, nrp: t.nrp, nama: t.nama, nik: t.nik, hp: t.hp,
+        tglLahir: t.tglLahir, posisi: t.posisi, tglBerangkat: t.tglBerangkat, asal: t.asal, tujuan: t.tujuan,
+        provider: t.provider, jam: t.jam, nomorST: t.nomorST, id: base + "-b" + (i + k)
+      };
+    });
+    flash("batchMsg", "Mengirim " + Math.min(i + 10, valid.length) + " dari " + valid.length + "...");
+    try { await api("submitBatch", { entries: JSON.stringify(chunk) }); ok += chunk.length; }
+    catch (err) { fail += chunk.length; }
   }
   if (session.role === "hcgs") await loadEntries();
   batchRows = [];
