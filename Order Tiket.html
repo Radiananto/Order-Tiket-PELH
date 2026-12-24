@@ -96,9 +96,7 @@
         <div class="grid">
           <div><label>Pemesanan Tiket</label>
             <select id="f_moda"><option value="Pesawat">Tiket Pesawat</option><option value="Kereta">Tiket Kereta</option></select></div>
-          <div><label>Tipe</label>
-            <select id="f_tipe"><option>Offsite</option><option>Onsite</option><option>Tugas</option></select></div>
-          <div><label>Departemen</label><select id="f_dept"></select></div>
+                    <div><label>Departemen</label><select id="f_dept"></select></div>
           <div><label>NRP <span class="req">*</span></label><input id="f_nrp" placeholder="KB21066"></div>
           <div><label>Nama <span class="req">*</span></label><input id="f_nama"></div>
           <div><label>NIK <span class="req">*</span></label><input id="f_nik"></div>
@@ -348,7 +346,8 @@ const LABELS = {
   Kereta:  { asal: "Asal Stasiun", tujuan: "Tujuan Stasiun", prov: "Provider" }
 };
 const MAX_LEG = 4;
-const LEG_FIELDS = ["tglBerangkat","asal","tujuan","provider","jam","nomorST"];
+const LEG_FIELDS = ["tipe","tglBerangkat","asal","tujuan","provider","jam","nomorST"];
+const LEG_DATA = ["tglBerangkat","asal","tujuan","provider","jam","nomorST"];
 const LEG_REQ = ["tglBerangkat","asal","tujuan","provider","jam"];
 const COMMON_REQ = [["nrp","NRP"],["nama","Nama"],["nik","NIK"],["hp","No. Handphone"],["tglLahir","Tanggal Lahir"],["posisi","Posisi"]];
 let legCount = 1;
@@ -362,6 +361,7 @@ function legBlockHTML(i){
   return `<div class="leg" data-leg="${i}">
     <div class="legtitle">${title}</div>
     <div class="grid">
+      <div><label>Tipe</label><select class="lg" data-k="tipe"><option>Offsite</option><option>Onsite</option><option>Tugas</option></select></div>
       <div><label>Tanggal Berangkat <span class="req">*</span></label><input type="date" class="lg" data-k="tglBerangkat"></div>
       <div><label>${L.asal} <span class="req">*</span></label><input class="lg" data-k="asal"></div>
       <div><label>${L.tujuan} <span class="req">*</span></label><input class="lg" data-k="tujuan"></div>
@@ -403,7 +403,7 @@ $("addLegBtn").addEventListener("click", () => {
 /* ===== INPUT ===== */
 function readCommon(){
   const o = {};
-  ["tipe","moda","dept","nrp","nama","nik","hp","tglLahir","posisi"].forEach(k => o[k] = $("f_"+k).value.trim());
+  ["moda","dept","nrp","nama","nik","hp","tglLahir","posisi"].forEach(k => o[k] = $("f_"+k).value.trim());
   o.nrp = o.nrp.toUpperCase();
   return o;
 }
@@ -416,7 +416,7 @@ function legs(){
   });
 }
 
-function legActive(o){ return LEG_FIELDS.some(k => o[k]); }
+function legActive(o){ return LEG_DATA.some(k => o[k]); }
 
 function clearForm(){
   ["nrp","nama","nik","hp","tglLahir","posisi"].forEach(k => $("f_"+k).value = "");
