@@ -43,6 +43,14 @@
   .cap .sub{margin:0 0 10px;text-align:center;color:#444;font-size:13px}
   .login{max-width:420px;margin:40px auto}
   .req{color:#b42318}
+  .split{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;align-items:start}
+  .split-main{min-width:0}
+  .ref-panel{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:12px;position:sticky;top:12px;max-height:90vh;overflow:auto}
+  .ref-panel h4{margin:0 0 8px;font-size:14px}
+  .ref-panel h5{margin:10px 0 4px;font-size:12px;color:#1f2d3d}
+  .ref-panel ul{margin:0;padding-left:16px;line-height:1.6}
+  .ref-panel .note{color:var(--muted);margin-top:10px;font-size:11px}
+  @media (max-width:900px){.split{grid-template-columns:1fr}.ref-panel{position:static;max-height:none}}
   .leg{border:1px dashed var(--line);border-radius:8px;padding:10px;margin-top:10px}
   .legtitle{font-weight:bold;font-size:13px;margin-bottom:8px}
 </style>
@@ -91,7 +99,7 @@
       </div>
 
       <!-- INPUT -->
-      <div id="viewInput">
+      <div id="viewInput"><div class="split"><div class="split-main">
         <p class="hint">Isi NRP terlebih dahulu. Jika karyawan sudah pernah diinput, data dasarnya terisi otomatis. Satu baris = satu perjalanan.</p>
         <div class="grid">
           <div><label>Pemesanan Tiket</label>
@@ -120,7 +128,7 @@
           <button id="clearFormBtn">Kosongkan form</button>
         </div>
         <div id="msgInput" class="msg"></div>
-      </div>
+      </div><aside id="refPanel" class="ref-panel"></aside></div></div>
 
       <!-- DATA -->
       <div id="viewData" class="hidden">
@@ -336,6 +344,42 @@ $("tabData").addEventListener("click", async () => { await refreshData(); showTa
 $("tabVendor").addEventListener("click", () => showTab("vendor"));
 $("tabManifest").addEventListener("click", () => showTab("manifest"));
 
+/* ===== REFERENSI KODE BANDARA & STASIUN ===== */
+const REF_AIR = [
+  ["Sumatera", ["KNO – Medan (Kualanamu)","PDG – Padang","PKU – Pekanbaru","PLM – Palembang","TKG – Bandar Lampung (Radin Inten II)","DJB – Jambi","BKS – Bengkulu","BTH – Batam (Hang Nadim)","BTJ – Banda Aceh (Sultan Iskandar Muda)"]],
+  ["Jawa", ["CGK – Jakarta (Soekarno-Hatta)","HLP – Jakarta (Halim Perdanakusuma)","BDO – Bandung (Husein Sastranegara)","SRG – Semarang (Ahmad Yani)","SOC – Solo (Adisumarmo)","YIA – Yogyakarta (Kulon Progo)","SUB – Surabaya (Juanda)","MLG – Malang (Abdulrachman Saleh)","BWX – Banyuwangi (Blimbingsari)"]],
+  ["Kalimantan", ["BPN – Balikpapan (Sepinggan)","AAP – Samarinda (APT Pranoto)","BDJ – Banjarmasin (Syamsudin Noor)","PNK – Pontianak (Supadio)","TRK – Tarakan (Juwata)","PKY – Palangkaraya (Tjilik Riwut)","BEJ – Berau (Kalimarau)"]],
+  ["Bali", ["DPS – Denpasar (Ngurah Rai)"]],
+  ["Sumbawa & Nusa Tenggara", ["LOP – Lombok (Zainuddin Abdul Majid)","SWQ – Sumbawa (Brang Bidji)","BMU – Bima (Sultan Muhammad Salahuddin)","LBJ – Labuan Bajo (Komodo)","KOE – Kupang (El Tari)"]],
+  ["Sulawesi", ["UPG – Makassar (Sultan Hasanuddin)","MDC – Manado (Sam Ratulangi)","PLW – Palu (Mutiara SIS Al-Jufri)","KDI – Kendari (Haluoleo)","GTO – Gorontalo (Jalaluddin)","MJU – Mamuju (Tampa Padang)","LUW – Luwuk (Bubung)"]]
+];
+// Urutkan kota di setiap pulau secara abjad (berdasarkan nama kota)
+REF_AIR.forEach(([, items]) => items.sort((a, b) =>
+  a.split(" – ")[1].localeCompare(b.split(" – ")[1], "id")));
+
+const REF_KA = [
+  "Kertapati – KPT",
+  "Lahat – kode belum diisi",
+  "Muara Enim – kode belum diisi",
+  "Prabumulih – kode belum diisi",
+  "Lubuk Linggau – LLG",
+  "Padalarang – PLD",
+  "Bandung – BD"
+];
+
+function renderRefPanel(){
+  let html;
+  if ($("f_moda").value === "Kereta") {
+    html = `<h4>Kode Stasiun</h4><ul>${REF_KA.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+      <div class="note">Kode yang masih "belum diisi" bisa dilengkapi sesuai data stasiun dari KAI.</div>`;
+  } else {
+    html = `<h4>Kode Bandara (IATA)</h4>` + REF_AIR.map(([wilayah, items]) =>
+      `<h5>${esc(wilayah)}</h5><ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`).join("") +
+      `<div class="note">Pastikan kode bandara sesuai dengan jadwal tiket yang dipesan.</div>`;
+  }
+  $("refPanel").innerHTML = html;
+}
+
 /* ===== PEMESANAN & PERJALANAN ===== */
 const PROVIDERS = {
   Pesawat: ["Batik Air","Garuda Indonesia","Lion Air","Pelita Air","Super Air Jet"],
@@ -389,6 +433,7 @@ function renderLegs(){
     b.querySelectorAll(".lg").forEach(x => { if (pv[x.dataset.k] !== undefined) x.value = pv[x.dataset.k]; });
   });
   $("addLegBtn").disabled = legCount >= MAX_LEG;
+  renderRefPanel();
   $("legCountTxt").textContent = "Perjalanan tambahan: " + (legCount - 1) + " dari 3";
 }
 
