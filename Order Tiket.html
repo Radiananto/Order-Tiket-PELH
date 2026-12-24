@@ -43,6 +43,8 @@
   .cap .sub{margin:0 0 10px;text-align:center;color:#444;font-size:13px}
   .login{max-width:420px;margin:40px auto}
   .req{color:#b42318}
+  .st-ok{color:#1a7f37;font-weight:bold}
+  .st-err{color:#b42318}
   .split{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;align-items:start}
   .split-main{min-width:0}
   .ref-panel{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:12px;position:sticky;top:12px;max-height:90vh;overflow:auto}
@@ -54,6 +56,7 @@
   .leg{border:1px dashed var(--line);border-radius:8px;padding:10px;margin-top:10px}
   .legtitle{font-weight:bold;font-size:13px;margin-bottom:8px}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
 <header>
@@ -100,6 +103,18 @@
 
       <!-- INPUT -->
       <div id="viewInput"><div class="split"><div class="split-main">
+        <div class="card" style="margin-bottom:14px">
+          <h3 style="margin:0 0 6px;font-size:15px">Upload Batch dari Template</h3>
+          <p class="hint">Upload file template Excel (sheet Pesawat dan/atau Kereta). Setiap blok Offsite, Onsite, dan Others yang terisi menjadi satu perjalanan. Periksa daftar di bawah sebelum mengirim.</p>
+          <input type="file" id="batchFile" accept=".xlsx,.xls,.csv">
+          <div class="actions">
+            <button class="primary" id="batchReadBtn">Baca file</button>
+            <button id="batchSendBtn" disabled>Kirim yang valid</button>
+            <span id="batchCount" class="hint"></span>
+          </div>
+          <div id="batchMsg" class="msg"></div>
+          <div class="table-wrap" style="margin-top:8px"><table id="batchTable" class="hidden"></table></div>
+        </div>
         <p class="hint">Isi NRP terlebih dahulu. Jika karyawan sudah pernah diinput, data dasarnya terisi otomatis. Satu baris = satu perjalanan.</p>
         <div class="grid">
           <div><label>Pemesanan Tiket</label>
@@ -536,6 +551,184 @@ $("addBtn").addEventListener("click", async () => {
 });
 
 $("clearFormBtn").addEventListener("click", clearForm);
+
+/* ===== BATCH UPLOAD ===== */
+let batchRows = [];   // { trip, errors:[] }
+
+const pad2 = n => String(n).padStart(2, "0");
+
+// Tanggal dari Excel (angka serial), dd/mm/yyyy, atau yyyy-mm-dd → yyyy-mm-dd
+function isoFromAny(v){
+  if (v === "" || v === undefined || v === null) return "";
+  if (typeof v === "number") {
+    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+    return d.toISOString().slice(0, 10);
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if (m) return m[3] + "-" + pad2(m[2]) + "-" + pad2(m[1]);
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[0];
+  return s;
+}
+
+function dmyFromAny(v){
+  const iso = isoFromAny(v);
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? m[3] + "/" + m[2] + "/" + m[1] : String(v ?? "").trim();
+}
+
+// Jam dari Excel (pecahan hari) atau teks
+function jamFromAny(v){
+  if (typeof v === "number") {
+    const mins = Math.round(v * 1440);
+    return pad2(Math.floor(mins / 60) % 24) + ":" + pad2(mins % 60);
+  }
+  return String(v ?? "").trim();
+}
+
+function nikFromAny(v){
+  if (typeof v === "number") return String(Math.round(v));
+  return String(v ?? "").trim();
+}
+
+const BATCH_BLOCKS = [
+  { tipe: "Offsite", c: 8 },
+  { tipe: "Onsite", c: 13 },
+  { tipe: "Tugas", c: 18 }   // Others / Additional
+];
+
+function parseBatchSheet(ws, moda, rows){
+  const data = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: true });
+  for (let r = 2; r < data.length; r++) {
+    const v = data[r];
+    const nrp = String(v[1] ?? "").trim().toUpperCase();
+    if (!nrp) continue;
+    const common = {
+      nrp,
+      nama: String(v[2] ?? "").trim(),
+      dept: String(v[3] ?? "").trim(),
+      nik: nikFromAny(v[4]),
+      hp: String(v[5] ?? "").trim(),
+      tglLahir: dmyFromAny(v[6]),
+      posisi: String(v[7] ?? "").trim(),
+      nomorST: String(v[23] ?? "").trim()
+    };
+    BATCH_BLOCKS.forEach(b => {
+      const tgl = v[b.c], asal = v[b.c + 1], tujuan = v[b.c + 2], prov = v[b.c + 3], jam = v[b.c + 4];
+      if ([tgl, asal, tujuan, prov, jam].every(x => String(x ?? "").trim() === "")) return;
+      rows.push({
+        row: r + 1,
+        sheet: ws.__name,
+        trip: {
+          ...common,
+          moda,
+          tipe: b.tipe,
+          tglBerangkat: isoFromAny(tgl),
+          asal: String(asal ?? "").trim().toUpperCase(),
+          tujuan: String(tujuan ?? "").trim().toUpperCase(),
+          provider: String(prov ?? "").trim(),
+          jam: jamFromAny(jam)
+        }
+      });
+    });
+  }
+}
+
+function validateTrip(trip){
+  const errs = [];
+  const need = [["nrp","NRP"],["nama","Nama"],["nik","NIK"],["hp","No. Handphone"],["tglLahir","Tanggal Lahir"],
+                ["posisi","Posisi"],["dept","Departemen"],["tglBerangkat","Tanggal Berangkat"],["asal","Asal"],
+                ["tujuan","Tujuan"],["provider","Maskapai/Provider"],["jam","Jam"]];
+  need.forEach(([k, label]) => { if (!trip[k]) errs.push(label + " kosong"); });
+  if (trip.dept && !DEPT_LIST.includes(trip.dept)) errs.push("Departemen tidak dikenal");
+  if (session && session.role === "dept" && trip.dept !== session.dept) errs.push("Departemen bukan " + session.dept);
+  const provs = PROVIDERS[trip.moda] || [];
+  if (trip.provider && !provs.includes(trip.provider)) errs.push("Provider tidak ada di daftar " + trip.moda);
+  if (/E\+/i.test(trip.nik)) errs.push("NIK berformat angka ilmiah");
+  return errs;
+}
+
+$("batchReadBtn").addEventListener("click", () => {
+  const f = $("batchFile").files[0];
+  if (!f) { flash("batchMsg", "Pilih file template dulu.", true); return; }
+  if (typeof XLSX === "undefined") { flash("batchMsg", "Pembaca Excel belum termuat. Cek koneksi internet.", true); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const wb = XLSX.read(new Uint8Array(reader.result), { type: "array" });
+      const rows = [];
+      wb.SheetNames.forEach(name => {
+        const key = name.toLowerCase();
+        const moda = key === "pesawat" ? "Pesawat" : key === "kereta" ? "Kereta" : "";
+        if (!moda) return;
+        const ws = wb.Sheets[name];
+        ws.__name = name;
+        parseBatchSheet(ws, moda, rows);
+      });
+      batchRows = rows.map(r => ({ ...r, errors: validateTrip(r.trip) }));
+      renderBatch();
+    } catch (err) {
+      flash("batchMsg", "Gagal membaca file: " + err.message, true);
+    }
+  };
+  reader.readAsArrayBuffer(f);
+});
+
+function renderBatch(){
+  const tbl = $("batchTable");
+  if (!batchRows.length) {
+    tbl.classList.add("hidden");
+    $("batchSendBtn").disabled = true;
+    $("batchCount").textContent = "";
+    flash("batchMsg", "Tidak ada baris perjalanan yang terbaca dari file.", true);
+    return;
+  }
+  const valid = batchRows.filter(r => r.errors.length === 0).length;
+  tbl.classList.remove("hidden");
+  tbl.innerHTML = `<thead><tr>
+      <th>Baris</th><th>Sheet</th><th>Tipe</th><th>Dept</th><th>NRP</th><th class="name">Nama</th>
+      <th>Tgl Berangkat</th><th>Asal</th><th>Tujuan</th><th>Provider</th><th>Jam</th><th class="name">Status</th>
+    </tr></thead><tbody>` + batchRows.map(r => {
+      const t = r.trip;
+      const status = r.errors.length
+        ? `<span class="st-err">${esc(r.errors.join("; "))}</span>`
+        : `<span class="st-ok">OK</span>`;
+      return `<tr>
+        <td>${r.row}</td><td>${esc(r.sheet)}</td><td>${esc(t.tipe)}</td><td>${esc(t.dept)}</td>
+        <td>${esc(t.nrp)}</td><td class="name">${esc(t.nama)}</td><td>${fmtDate(t.tglBerangkat)}</td>
+        <td>${esc(t.asal)}</td><td>${esc(t.tujuan)}</td><td>${esc(t.provider)}</td><td>${esc(t.jam)}</td>
+        <td class="name">${status}</td></tr>`;
+    }).join("") + "</tbody>";
+  $("batchSendBtn").disabled = valid === 0;
+  $("batchCount").textContent = valid + " perjalanan valid dari " + batchRows.length + " baris.";
+  flash("batchMsg", valid === batchRows.length ? "Semua baris valid." : "Perbaiki baris yang berstatus merah, lalu upload ulang file.", valid !== batchRows.length);
+}
+
+$("batchSendBtn").addEventListener("click", async () => {
+  const valid = batchRows.filter(r => r.errors.length === 0);
+  if (!valid.length) return;
+  $("batchSendBtn").disabled = true;
+  const base = Date.now() + "-" + Math.floor(Math.random() * 1000);
+  let ok = 0, fail = 0;
+  for (let i = 0; i < valid.length; i++) {
+    const t = valid[i].trip;
+    const entry = {
+      dept: t.dept, tipe: t.tipe, moda: t.moda, nrp: t.nrp, nama: t.nama, nik: t.nik, hp: t.hp,
+      tglLahir: t.tglLahir, posisi: t.posisi, tglBerangkat: t.tglBerangkat, asal: t.asal, tujuan: t.tujuan,
+      provider: t.provider, jam: t.jam, nomorST: t.nomorST, id: base + "-b" + i
+    };
+    flash("batchMsg", "Mengirim " + (i + 1) + " dari " + valid.length + "...");
+    try { await api("submit", { entry: JSON.stringify(entry) }); ok++; }
+    catch (err) { fail++; }
+  }
+  if (session.role === "hcgs") await loadEntries();
+  batchRows = [];
+  renderBatch();
+  $("batchTable").classList.add("hidden");
+  $("batchCount").textContent = "";
+  flash("batchMsg", "Selesai: " + ok + " berhasil" + (fail ? ", " + fail + " gagal" : "") + ".", fail > 0);
+});
 
 /* ===== DATA ===== */
 function sorted(list){
