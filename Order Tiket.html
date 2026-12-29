@@ -43,6 +43,17 @@
   .cap .sub{margin:0 0 10px;text-align:center;color:#444;font-size:13px}
   .login{max-width:420px;margin:40px auto}
   .req{color:#b42318}
+  .rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+  .rcard{border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff}
+  .pen{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;padding:5px 0;border-top:1px dashed var(--line)}
+  .st{font-size:11px;font-weight:bold;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .st-k{background:#dcfce7;color:#166534}
+  .st-s{background:#fef9c3;color:#854d0e}
+  .st-t{background:#dbeafe;color:#1e40af}
+  .st-b{background:#fee2e2;color:#991b1b}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:60}
+  .modal-box{background:#fff;border-radius:8px;padding:16px;min-width:300px;max-width:92vw}
+  .modal select{width:100%}
   .prov-pick{position:relative}
   .prov-btn{width:100%;text-align:left;display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:13px;color:var(--txt);cursor:pointer}
   .prov-menu{position:absolute;z-index:30;left:0;right:0;margin-top:2px;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.12);max-height:260px;overflow:auto}
@@ -219,7 +230,6 @@
     </div>
   </section>
 </main>
-
 <script>
 /* ===== KONFIGURASI ===== */
 const API = "https://script.google.com/macros/s/AKfycbwIF1nZk__-2zEMubKQ2YD75Eif1tMHBiJNF_9YCn2lF4htaTydGOBz2gksW6MzJAIx/exec";
@@ -722,7 +732,7 @@ function parseBatchSheet(ws, moda, rows){
     const common = {
       nrp,
       nama: String(v[2] ?? "").trim(),
-      dept: canonName(DEPT_LIST, v[3]) || String(v[3] ?? "").trim(),
+      dept: canonName(DEPT_LIST, v[3]) || String(v[3] ?? "").trim() || (session && session.role === "dept" ? session.dept : ""),
       nik: nikFromAny(v[4]),
       hp: String(v[5] ?? "").trim(),
       tglLahir: dmyFromAny(v[6]),
@@ -752,11 +762,11 @@ function parseBatchSheet(ws, moda, rows){
 
 function validateTrip(trip){
   const errs = [];
-  const need = [["nrp","NRP"],["nama","Nama"],["nik","NIK"],["hp","No. Handphone"],["tglLahir","Tanggal Lahir"],
-                ["posisi","Posisi"],["dept","Departemen"],["tglBerangkat","Tanggal Berangkat"],["asal","Asal"],
-                ["tujuan","Tujuan"],["provider","Maskapai/Provider"],["jam","Jam"]];
+  const need = [["nama","Nama"],["nik","NIK"],["hp","No. Handphone"],["tglLahir","Tanggal Lahir"],
+                ["posisi","Posisi"],["tglBerangkat","Tanggal Berangkat"],["asal","Asal Bandara"],
+                ["tujuan","Tujuan Bandara"],["provider","Maskapai"],["jam","Jam"]];
   need.forEach(([k, label]) => { if (!trip[k]) errs.push(label + " kosong"); });
-  if (trip.dept && !DEPT_LIST.includes(trip.dept)) errs.push("Departemen tidak dikenal");
+  if (!trip.dept) errs.push("Departemen kosong");
   const provs = PROVIDERS[trip.moda] || [];
   if (trip.provider && !provs.includes(trip.provider)) errs.push("Provider tidak ada di daftar " + trip.moda);
   if (/E\+/i.test(trip.nik)) errs.push("NIK berformat angka ilmiah");
