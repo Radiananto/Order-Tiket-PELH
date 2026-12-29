@@ -728,7 +728,10 @@ function parseBatchSheet(ws, moda, rows){
   for (let r = 2; r < data.length; r++) {
     const v = data[r];
     const nrp = String(v[1] ?? "").trim().toUpperCase();
-    if (!nrp) continue;
+    const namaRaw = String(v[2] ?? "").trim();
+    const adaPerjalanan = BATCH_BLOCKS.some(b => [v[b.c], v[b.c+1], v[b.c+2], v[b.c+3], v[b.c+4]]
+      .some(x => String(x ?? "").trim() !== ""));
+    if (!nrp && !namaRaw && !adaPerjalanan) continue;   // baris kosong dilewati
     const common = {
       nrp,
       nama: String(v[2] ?? "").trim(),
