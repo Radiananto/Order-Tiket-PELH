@@ -422,7 +422,7 @@ function renderRefPanel(){
 
 /* ===== PEMESANAN & PERJALANAN ===== */
 const PROVIDERS = {
-  Pesawat: ["Batik Air","Garuda Indonesia","Lion Air","Pelita Air","Super Air Jet"],
+  Pesawat: ["Batik Air","Citilink","Garuda Indonesia","Lion Air","Pelita Air","Super Air Jet"],
   Kereta: ["KAI","Whoosh"]
 };
 const LABELS = {
@@ -447,8 +447,14 @@ function initialsOf(name){
 }
 // Logo dari folder logos/ (nama file = slug nama maskapai); jika belum ada, tampil lencana inisial
 function logoHTML(name){
-  return `<img class="logo" src="logos/${slugOf(name)}.png" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex'">` +
+  const s = slugOf(name);
+  return `<img class="logo" src="logos/${s}.png" alt="" data-slug="${s}" onerror="logoFail(this)">` +
          `<span class="badge" style="display:none">${esc(initialsOf(name))}</span>`;
+}
+function logoFail(img){
+  if (!img.dataset.svg) { img.dataset.svg = "1"; img.src = "logos/" + img.dataset.slug + ".svg"; return; }
+  img.style.display = "none";
+  img.nextElementSibling.style.display = "inline-flex";
 }
 function provPickHTML(list){
   return `<div class="prov-pick"><input type="hidden" class="lg" data-k="provider" value="">` +
