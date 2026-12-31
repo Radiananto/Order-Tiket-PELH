@@ -115,6 +115,7 @@
     <div class="card">
       <div class="tabs">
         <button id="tabInput" class="active">Input</button>
+        <button id="tabMy" class="hidden">Data Saya</button>
         <button id="tabData">Data</button>
         <button id="tabVendor" class="hidden">Tabel Vendor</button>
         <button id="tabManifest" class="hidden">Manifest</button>
@@ -161,7 +162,10 @@
         </div>
         <div id="msgInput" class="msg"></div>
       </div><aside id="refPanel" class="ref-panel"></aside></div>
-      <div class="card" id="myCard" style="margin-top:14px">
+            </div>
+
+      <!-- DATA SAYA (ADMIN DEPARTEMEN) -->
+      <div id="viewMy" class="hidden">
         <h3 style="margin:0 0 6px;font-size:15px">Data yang sudah saya submit</h3>
         <p class="hint">Hanya data yang diinput oleh departemen Anda. Centang data yang ingin dihapus lalu klik Hapus terpilih.</p>
         <div class="actions" style="margin-top:0">
@@ -179,7 +183,6 @@
             <tbody id="myBody"></tbody>
           </table>
         </div>
-      </div>
       </div>
 
       <!-- DATA -->
@@ -370,6 +373,7 @@ async function enterApp(){
   $("tabData").classList.toggle("hidden", !isHcgs);
   $("tabVendor").classList.toggle("hidden", !isHcgs);
   $("tabManifest").classList.toggle("hidden", !isHcgs);
+  $("tabMy").classList.toggle("hidden", isHcgs);
   $("tabData").textContent = "Tarik Data";
   $("thAksi").textContent = "Aksi";
   $("dataHint").textContent = "Data hasil input seluruh admin departemen. Tarik data terbaru untuk melihat input terbaru.";
@@ -415,17 +419,22 @@ $("my_delSel").addEventListener("click", async () => {
 });
 
 /* ===== TABS ===== */
-const TABS = { input: ["tabInput","viewInput"], data: ["tabData","viewData"], vendor: ["tabVendor","viewVendor"], manifest: ["tabManifest","viewManifest"] };
+const TABS = { input: ["tabInput","viewInput"], my: ["tabMy","viewMy"], data: ["tabData","viewData"], vendor: ["tabVendor","viewVendor"], manifest: ["tabManifest","viewManifest"] };
 function showTab(name){
   Object.entries(TABS).forEach(([k, [btn, view]]) => {
     $(view).classList.toggle("hidden", k !== name);
     $(btn).classList.toggle("active", k === name);
   });
   if (name === "data") renderData();
+  if (name === "my") renderMy();
   if (name === "vendor") renderVendor();
   if (name === "manifest") renderManifest();
 }
 $("tabInput").addEventListener("click", () => showTab("input"));
+$("tabMy").addEventListener("click", async () => {
+  try { await loadEntries(); } catch (e) { flash("msgMy", e.message, true); }
+  showTab("my");
+});
 $("tabData").addEventListener("click", async () => { await refreshData(); showTab("data"); });
 $("tabVendor").addEventListener("click", () => showTab("vendor"));
 $("tabManifest").addEventListener("click", () => showTab("manifest"));
