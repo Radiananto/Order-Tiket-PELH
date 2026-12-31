@@ -354,6 +354,8 @@ $("loginBtn").addEventListener("click", async () => {
   }
 });
 
+$("l_code").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
+
 $("logoutBtn").addEventListener("click", () => {
   sessionStorage.removeItem("tiket-session");
   session = null;
@@ -473,6 +475,11 @@ function renderRefPanel(){
   if (mods.has("Kereta")) {
     html += `<h4 style="margin-top:12px">Kode Stasiun</h4><ul>${REF_KA.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
       <div class="note">Pastikan kode stasiun sesuai dengan tiket yang dipesan.</div>`;
+  }
+  if (mods.has("Kereta")) {
+    html += `<h4 style="margin-top:12px">Jadwal Kereta</h4><ul>
+      <li>Kertapati (KPT) - Lahat (LT) : 20:15 - 23:41</li>
+      <li>Lahat (LT) - Kertapati (KPT) : 21:57 - 01:55</li></ul>`;
   }
   $("refPanel").innerHTML = html;
 }
@@ -1011,7 +1018,7 @@ function fmtLong(v){
   return parseInt(m[3], 10) + " " + MONTHS_LONG[parseInt(m[2], 10) - 1] + " " + m[1];
 }
 
-const VENDOR_COLS = ["No","NRP","Nama","NIK","No. HP","Tgl Lahir","Dept","Tipe","Moda","Tgl Berangkat","Asal","Tujuan","Maskapai / Provider","Jam","Nomor ST"];
+const VENDOR_COLS = ["No","NRP","Nama","Posisi","NIK","No. HP","Tgl Lahir","Dept","Tipe","Moda","Tgl Berangkat","Asal","Tujuan","Maskapai / Provider","Jam","Nomor ST"];
 const vendorUnsel = new Set();   // id baris yang TIDAK dicentang (default: dicentang)
 
 function vendorFiltered(){
@@ -1028,7 +1035,7 @@ function vendorSelected(){
 }
 
 function vendorRow(e, i){
-  return [i+1, e.nrp, e.nama, e.nik, e.hp, e.tglLahir, e.dept, e.tipe, e.moda,
+  return [i+1, e.nrp, e.nama, e.posisi, e.nik, e.hp, e.tglLahir, e.dept, e.tipe, e.moda,
           fmtLong(e.tglBerangkat), e.asal, e.tujuan, e.provider, e.jam, e.nomorST];
 }
 
