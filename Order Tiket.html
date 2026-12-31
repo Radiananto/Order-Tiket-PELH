@@ -136,9 +136,7 @@
         </div>
         <p class="hint">Isi NRP terlebih dahulu. Jika karyawan sudah pernah diinput, data dasarnya terisi otomatis. Satu baris = satu perjalanan.</p>
         <div class="grid">
-          <div><label>Pemesanan Tiket</label>
-            <select id="f_moda"><option value="Pesawat">Tiket Pesawat</option><option value="Kereta">Tiket Kereta</option></select></div>
-          <div><label>NRP <span class="req">*</span></label><input id="f_nrp" placeholder="KB21066"></div>
+                    <div><label>NRP <span class="req">*</span></label><input id="f_nrp" placeholder="KB21066"></div>
           <div><label>Nama <span class="req">*</span></label><input id="f_nama"></div>
           <div><label>Departemen</label><select id="f_dept"></select></div>
           <div><label>NIK <span class="req">*</span></label><input id="f_nik"></div>
@@ -162,7 +160,27 @@
           <button id="clearFormBtn">Kosongkan form</button>
         </div>
         <div id="msgInput" class="msg"></div>
-      </div><aside id="refPanel" class="ref-panel"></aside></div></div>
+      </div><aside id="refPanel" class="ref-panel"></aside></div>
+      <div class="card" id="myCard" style="margin-top:14px">
+        <h3 style="margin:0 0 6px;font-size:15px">Data yang sudah saya submit</h3>
+        <p class="hint">Hanya data yang diinput oleh departemen Anda. Centang data yang ingin dihapus lalu klik Hapus terpilih.</p>
+        <div class="actions" style="margin-top:0">
+          <button id="my_refresh">Tarik data terbaru</button>
+          <button class="danger" id="my_delSel">Hapus terpilih</button>
+          <span id="my_count" class="hint"></span>
+        </div>
+        <div id="msgMy" class="msg"></div>
+        <div class="table-wrap" style="margin-top:8px">
+          <table>
+            <thead><tr>
+              <th style="width:34px"><input type="checkbox" id="myAll"></th><th>No</th><th class="name">NRP</th><th class="name">Nama</th><th>Dept</th>
+              <th>Tipe</th><th>Moda</th><th>Tgl Berangkat</th><th>Asal</th><th>Tujuan</th><th>Provider</th><th>Jam</th><th>Nomor ST</th>
+            </tr></thead>
+            <tbody id="myBody"></tbody>
+          </table>
+        </div>
+      </div>
+      </div>
 
       <!-- DATA -->
       <div id="viewData" class="hidden">
@@ -356,17 +374,45 @@ async function enterApp(){
   $("thAksi").textContent = "Aksi";
   $("dataHint").textContent = "Data hasil input seluruh admin departemen. Tarik data terbaru untuk melihat input terbaru.";
 
-  if (!isHcgs) {
-    fillDeptPick();
-    $("f_dept").value = "";
-    $("f_dept").disabled = false;
-  } else {
-    fillDeptPick();
-    $("f_dept").disabled = false;
-    try { await loadEntries(); } catch (e) { flash("msgInput", e.message, true); }
-  }
+  fillDeptPick();
+  $("f_dept").value = isHcgs ? "" : session.dept;
+  $("f_dept").disabled = !isHcgs;
+  try { await loadEntries(); } catch (e) { flash("msgInput", e.message, true); }
+  renderMy();
   showTab("input");
 }
+
+/* ===== DATA YANG SUDAH DISUBMIT (ADMIN DEPARTEMEN) ===== */
+function renderMy(){
+  const list = sorted(entries);
+  $("my_count").textContent = list.length + " data";
+  $("myBody").innerHTML = list.map((e, i) => `<tr>
+      <td><input type="checkbox" class="mchk" data-id="${esc(e.id)}"></td>
+      <td>${i+1}</td><td class="name">${esc(e.nrp)}</td><td class="name">${esc(e.nama)}</td><td>${esc(e.dept)}</td>
+      <td>${esc(e.tipe)}</td><td>${esc(e.moda)}</td><td>${fmtDate(e.tglBerangkat)}</td>
+      <td>${esc(e.asal)}</td><td>${esc(e.tujuan)}</td><td>${esc(e.provider)}</td><td>${esc(e.jam)}</td><td>${esc(e.nomorST)}</td>
+    </tr>`).join("") || `<tr><td colspan="13">Belum ada data yang disubmit.</td></tr>`;
+  $("myAll").checked = false;
+}
+
+$("myAll").addEventListener("change", e => document.querySelectorAll(".mchk").forEach(c => c.checked = e.target.checked));
+$("my_refresh").addEventListener("click", async () => {
+  try { await loadEntries(); renderMy(); flash("msgMy", "Data terbaru sudah ditarik."); }
+  catch (err) { flash("msgMy", "Gagal menarik data: " + err.message, true); }
+});
+$("my_delSel").addEventListener("click", async () => {
+  const ids = [...document.querySelectorAll(".mchk:checked")].map(x => x.getAttribute("data-id"));
+  if (!ids.length) { flash("msgMy", "Centang data yang akan dihapus.", true); return; }
+  if (!confirm("Hapus " + ids.length + " data terpilih?")) return;
+  try {
+    await api("deleteBatch", { ids: JSON.stringify(ids) });
+    await loadEntries();
+    renderMy();
+    flash("msgMy", ids.length + " data terpilih sudah dihapus.");
+  } catch (err) {
+    flash("msgMy", "Gagal menghapus: " + err.message, true);
+  }
+});
 
 /* ===== TABS ===== */
 const TABS = { input: ["tabInput","viewInput"], data: ["tabData","viewData"], vendor: ["tabVendor","viewVendor"], manifest: ["tabManifest","viewManifest"] };
@@ -408,14 +454,16 @@ const REF_KA = [
 ];
 
 function renderRefPanel(){
-  let html;
-  if ($("f_moda").value === "Kereta") {
-    html = `<h4>Kode Stasiun</h4><ul>${REF_KA.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
-      <div class="note">Pastikan kode stasiun sesuai dengan tiket yang dipesan.</div>`;
-  } else {
-    html = `<h4>Kode Bandara (IATA)</h4>` + REF_AIR.map(([wilayah, items]) =>
+  const mods = new Set(readLegValues().map(v => v.moda || "Pesawat"));
+  let html = "";
+  if (mods.has("Pesawat")) {
+    html += `<h4>Kode Bandara (IATA)</h4>` + REF_AIR.map(([wilayah, items]) =>
       `<h5>${esc(wilayah)}</h5><ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`).join("") +
       `<div class="note">Pastikan kode bandara sesuai dengan jadwal tiket yang dipesan.</div>`;
+  }
+  if (mods.has("Kereta")) {
+    html += `<h4 style="margin-top:12px">Kode Stasiun</h4><ul>${REF_KA.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+      <div class="note">Pastikan kode stasiun sesuai dengan tiket yang dipesan.</div>`;
   }
   $("refPanel").innerHTML = html;
 }
@@ -430,7 +478,7 @@ const LABELS = {
   Kereta:  { asal: "Asal Stasiun", tujuan: "Tujuan Stasiun", prov: "Provider" }
 };
 const MAX_LEG = 4;
-const LEG_FIELDS = ["tipe","tglBerangkat","asal","tujuan","provider","jam","nomorST"];
+const LEG_FIELDS = ["moda","tipe","tglBerangkat","asal","tujuan","provider","jam","nomorST"];
 const LEG_DATA = ["tglBerangkat","asal","tujuan","provider","jam","nomorST"];
 const LEG_REQ = ["tglBerangkat","asal","tujuan","provider","jam"];
 const COMMON_REQ = [["nrp","NRP"],["nama","Nama"],["nik","NIK"],["hp","No. Handphone"],["tglLahir","Tanggal Lahir"],["posisi","Posisi"]];
@@ -485,19 +533,18 @@ document.addEventListener("click", e => {
   if (!e.target.closest(".prov-pick")) document.querySelectorAll(".prov-menu").forEach(m => m.classList.add("hidden"));
 });
 
-function curLabels(){ return LABELS[$("f_moda").value] || LABELS.Pesawat; }
-
-function legBlockHTML(i){
-  const L = curLabels();
+function legBlockHTML(i, moda){
+  const L = LABELS[moda] || LABELS.Pesawat;
   const title = i === 0 ? "Perjalanan" : "Perjalanan tambahan " + i;
   return `<div class="leg" data-leg="${i}">
     <div class="legtitle">${title}</div>
     <div class="grid">
+      <div><label>Pemesanan Tiket</label><select class="lg" data-k="moda"><option value="Pesawat">Tiket Pesawat</option><option value="Kereta">Tiket Kereta</option></select></div>
       <div><label>Tipe</label><select class="lg" data-k="tipe"><option>Offsite</option><option>Onsite</option><option>Tugas</option></select></div>
       <div><label>Tanggal Berangkat <span class="req">*</span></label><input type="date" class="lg" data-k="tglBerangkat"></div>
       <div><label>${L.asal} <span class="req">*</span></label><input class="lg" data-k="asal"></div>
       <div><label>${L.tujuan} <span class="req">*</span></label><input class="lg" data-k="tujuan"></div>
-      <div><label>${L.prov} <span class="req">*</span></label>${provPickHTML(PROVIDERS[$("f_moda").value] || [])}</div>
+      <div><label>${L.prov} <span class="req">*</span></label>${provPickHTML(PROVIDERS[moda] || [])}</div>
       <div><label>Jam <span class="req">*</span></label><input class="lg" data-k="jam" placeholder="06:00-07:50"></div>
       <div><label>Nomor ST</label><input class="lg" data-k="nomorST"></div>
     </div>
@@ -515,10 +562,14 @@ function readLegValues(){
 function renderLegs(){
   const prev = readLegValues();
   const n = Math.max(1, legCount);
-  $("legs").innerHTML = Array.from({ length: n }, (_, i) => legBlockHTML(i)).join("");
+  $("legs").innerHTML = Array.from({ length: n }, (_, i) =>
+    legBlockHTML(i, (prev[i] && prev[i].moda) || "Pesawat")).join("");
   document.querySelectorAll("#legs .leg").forEach((b, i) => {
     const pv = prev[i] || {};
     b.querySelectorAll(".lg").forEach(x => { if (pv[x.dataset.k] !== undefined) x.value = pv[x.dataset.k]; });
+    const moda = b.querySelector('[data-k="moda"]').value;
+    const provVal = pv.provider || "";
+    if (provVal && !(PROVIDERS[moda] || []).includes(provVal)) b.querySelector('[data-k="provider"]').value = "";
     b.querySelectorAll(".prov-pick").forEach(setProvLabel);
   });
   $("addLegBtn").disabled = legCount >= MAX_LEG;
@@ -526,7 +577,7 @@ function renderLegs(){
   $("legCountTxt").textContent = "Perjalanan tambahan: " + (legCount - 1) + " dari 3";
 }
 
-$("f_moda").addEventListener("change", renderLegs);
+$("legs").addEventListener("change", e => { if (e.target.dataset.k === "moda") renderLegs(); });
 
 $("addLegBtn").addEventListener("click", () => {
   if (legCount >= MAX_LEG) return;
@@ -537,7 +588,7 @@ $("addLegBtn").addEventListener("click", () => {
 /* ===== INPUT ===== */
 function readCommon(){
   const o = {};
-  ["moda","dept","nrp","nama","nik","hp","tglLahir","posisi"].forEach(k => o[k] = $("f_"+k).value.trim());
+  ["dept","nrp","nama","nik","hp","tglLahir","posisi"].forEach(k => o[k] = $("f_"+k).value.trim());
   o.nrp = o.nrp.toUpperCase();
   return o;
 }
@@ -621,15 +672,15 @@ $("f_nrp").addEventListener("change", lookupNrp);
 
 $("addBtn").addEventListener("click", async () => {
   const c = readCommon();
-  const L = curLabels();
   const missing = [];
   COMMON_REQ.forEach(([k, label]) => { if (!c[k]) missing.push(label); });
 
-  const labelOf = { tglBerangkat: "Tanggal Berangkat", asal: L.asal, tujuan: L.tujuan, provider: L.prov, jam: "Jam" };
   const toSend = [];
   legs().forEach((o, i) => {
     if (i > 0 && !legActive(o)) return;
     toSend.push(o);
+    const L = LABELS[o.moda] || LABELS.Pesawat;
+    const labelOf = { tglBerangkat: "Tanggal Berangkat", asal: L.asal, tujuan: L.tujuan, provider: L.prov, jam: "Jam" };
     LEG_REQ.forEach(k => { if (!o[k]) missing.push(labelOf[k] + " (perjalanan " + (i+1) + ")"); });
   });
 
@@ -653,7 +704,8 @@ $("addBtn").addEventListener("click", async () => {
       id: base + "-" + idx
     }));
     await api("submitBatch", { entries: JSON.stringify(arr) });
-    if (session.role === "hcgs") await loadEntries();
+    await loadEntries();
+    renderMy();
     clearForm();
     flash("msgInput", "Request terkirim (" + toSend.length + " perjalanan).");
   } catch (err) {
@@ -857,7 +909,8 @@ $("batchSendBtn").addEventListener("click", async () => {
     try { await api("submitBatch", { entries: JSON.stringify(chunk) }); ok += chunk.length; }
     catch (err) { fail += chunk.length; }
   }
-  if (session.role === "hcgs") await loadEntries();
+  await loadEntries();
+  renderMy();
   batchRows = [];
   renderBatch();
   $("batchTable").classList.add("hidden");
