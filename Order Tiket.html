@@ -517,13 +517,18 @@ $("edSave").addEventListener("click", async () => {
 
 $("myAll").addEventListener("change", e => document.querySelectorAll(".mchk").forEach(c => c.checked = e.target.checked));
 $("my_refresh").addEventListener("click", async () => {
+  const b = $("my_refresh");
+  setBusy(b, true, "Loading...");
   try { await loadEntries(); renderMy(); flash("msgMy", "Data terbaru sudah ditarik."); }
   catch (err) { flash("msgMy", "Gagal menarik data: " + err.message, true); }
+  finally { setBusy(b, false); }
 });
 $("my_delSel").addEventListener("click", async () => {
   const ids = [...document.querySelectorAll(".mchk:checked")].map(x => x.getAttribute("data-id"));
   if (!ids.length) { flash("msgMy", "Centang data yang akan dihapus.", true); return; }
   if (!confirm("Hapus " + ids.length + " data terpilih?")) return;
+  const b = $("my_delSel");
+  setBusy(b, true, "Loading...");
   try {
     await api("deleteBatch", { ids: JSON.stringify(ids) });
     await loadEntries();
@@ -531,6 +536,8 @@ $("my_delSel").addEventListener("click", async () => {
     flash("msgMy", ids.length + " data terpilih sudah dihapus.");
   } catch (err) {
     flash("msgMy", "Gagal menghapus: " + err.message, true);
+  } finally {
+    setBusy(b, false);
   }
 });
 
@@ -548,10 +555,13 @@ function showTab(name){
 }
 $("tabInput").addEventListener("click", () => showTab("input"));
 $("tabMy").addEventListener("click", async () => {
+  const b = $("tabMy");
+  setBusy(b, true, "Loading...");
   try { await loadEntries(); } catch (e) { flash("msgMy", e.message, true); }
+  finally { setBusy(b, false); }
   showTab("my");
 });
-$("tabData").addEventListener("click", async () => { await refreshData(); showTab("data"); });
+$("tabData").addEventListener("click", async () => { await refreshData($("tabData")); showTab("data"); });
 $("tabVendor").addEventListener("click", () => showTab("vendor"));
 $("tabManifest").addEventListener("click", () => showTab("manifest"));
 
@@ -827,6 +837,30 @@ function clearForm(){
   renderLegs();
 }
 
+// Tampilkan "Loading..." pada kolom yang diisi otomatis dari database
+const LOOKUP_KEYS = ["nama","nik","hp","tglLahir","posisi"];
+function lookupLoading(on, restore){
+  LOOKUP_KEYS.forEach(k => {
+    const el = $("f_" + k);
+    if (on) {
+      if (el.dataset.ph === undefined) el.dataset.ph = el.placeholder || "";
+      el.dataset.prev = el.value;
+      el.readOnly = true;
+      el.placeholder = "Loading...";
+      el.value = "";
+    } else {
+      el.readOnly = false;
+      el.placeholder = el.dataset.ph || "";
+      if (restore) el.value = el.dataset.prev || "";
+    }
+  });
+  const d = $("f_dept");
+  if (on) {
+    d.innerHTML = '<option value="">Loading...</option>';
+    d.disabled = true;
+  }
+}
+
 async function lookupNrp(){
   const nrp = $("f_nrp").value.trim().toUpperCase();
   $("f_nrp").value = nrp;
@@ -834,8 +868,12 @@ async function lookupNrp(){
   $("f_dept").value = "";
   $("f_dept").disabled = false;
   if (!nrp) return;
+  lookupLoading(true);
   try {
     const j = await api("employee", { nrp });
+    lookupLoading(false);
+    fillDeptPick();
+    $("f_dept").disabled = false;
     if (j.found) {
       const d = j.data;
       $("f_nama").value = d.nama || "";
@@ -864,6 +902,9 @@ async function lookupNrp(){
       flash("msgInput", "NRP tidak ada di database. Isi data karyawan dan pilih departemen secara manual.", true);
     }
   } catch (err) {
+    lookupLoading(false, true);
+    fillDeptPick();
+    $("f_dept").disabled = false;
     flash("msgInput", "Gagal mengambil data karyawan: " + err.message, true);
   }
 }
@@ -1188,22 +1229,27 @@ function renderData(){
   $("dAll").checked = false;
 }
 
-async function refreshData(){
+async function refreshData(btn){
+  if (btn) setBusy(btn, true, "Loading...");
   try {
     await loadEntries();
     renderData();
     flash("msgData", "Data terbaru sudah ditarik (" + entries.length + " baris).");
   } catch (e) {
     flash("msgData", "Gagal menarik data: " + e.message, true);
+  } finally {
+    if (btn) setBusy(btn, false);
   }
 }
 
-$("d_refresh").addEventListener("click", refreshData);
+$("d_refresh").addEventListener("click", () => refreshData($("d_refresh")));
 $("dAll").addEventListener("change", e => document.querySelectorAll(".dchk").forEach(c => c.checked = e.target.checked));
 $("d_delSel").addEventListener("click", async () => {
   const ids = [...document.querySelectorAll(".dchk:checked")].map(x => x.getAttribute("data-id"));
   if (!ids.length) { flash("msgData", "Centang data yang akan dihapus.", true); return; }
   if (!confirm("Hapus " + ids.length + " data terpilih?")) return;
+  const b = $("d_delSel");
+  setBusy(b, true, "Loading...");
   try {
     await api("deleteBatch", { ids: JSON.stringify(ids) });
     await loadEntries();
@@ -1211,6 +1257,8 @@ $("d_delSel").addEventListener("click", async () => {
     flash("msgData", ids.length + " data terpilih sudah dihapus.");
   } catch (err) {
     flash("msgData", "Gagal menghapus: " + err.message, true);
+  } finally {
+    setBusy(b, false);
   }
 });
 $("d_dept").addEventListener("change", renderData);
@@ -1223,6 +1271,7 @@ $("dataBody").addEventListener("click", async e => {
   const id = e.target.getAttribute("data-del");
   if (!id || session.role !== "hcgs") return;
   if (!confirm("Hapus request ini?")) return;
+  setBusy(e.target, true, "Loading...");
   try {
     await api("delete", { id });
     await loadEntries();
@@ -1230,6 +1279,7 @@ $("dataBody").addEventListener("click", async e => {
     flash("msgData", "Request dihapus.");
   } catch (err) {
     flash("msgData", "Gagal menghapus: " + err.message, true);
+    setBusy(e.target, false);
   }
 });
 
