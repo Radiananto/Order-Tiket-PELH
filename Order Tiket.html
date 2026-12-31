@@ -77,6 +77,18 @@
   .spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:6px}
   @keyframes spin{to{transform:rotate(360deg)}}
   .leg-x{border:none;background:none;color:#b42318;font-size:16px;cursor:pointer;padding:0 4px;line-height:1}
+  .tpick{cursor:pointer;background:#fff}
+  .tp-panel{position:absolute;z-index:80;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15);display:flex;flex-direction:column;gap:6px;padding:6px}
+  .tp-cols{display:flex;gap:6px}
+  .tp-ok{width:100%;padding:7px 0;background:var(--accent);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer}
+  .tp-ok:hover{filter:brightness(.95)}
+  .tp-panel.hidden{display:none}
+  .tp-wrap{display:flex;flex-direction:column;gap:4px}
+  .tp-lbl{text-align:center;font-size:12px;font-weight:600;color:var(--muted,#6b7280);padding:2px 0}
+  .tp-col{width:60px;height:230px;overflow-y:auto;border:1px solid var(--line);border-radius:6px}
+  .tp-item{padding:7px 0;text-align:center;cursor:pointer;font-size:13px}
+  .tp-item:hover{background:#eef4ff}
+  .tp-item.on{background:var(--accent);color:#fff}
   .leg-x:hover{background:none;color:#7f1d1d}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -429,7 +441,7 @@ $("myBody").addEventListener("click", e => {
 let editId = null;
 
 function readEditFields(){
-  const jb = $("edJb") ? $("edJb").value : "", jt = $("edJt") ? $("edJt").value : "";
+  const jb = $("edJb").value, jt = $("edJt").value;
   return {
     moda: $("edModa").value, tipe: $("edTipe").value,
     nrp: $("edNrp").value.trim().toUpperCase(), nama: $("edNama").value.trim(), nik: $("edNik").value.trim(),
@@ -443,6 +455,7 @@ function renderEdit(e){
   const moda = e.moda || "Pesawat";
   const L = LABELS[moda] || LABELS.Pesawat;
   const [jb, jt] = String(e.jam || "").replace(/\./g, ":").split(" - ");
+
   $("edFields").innerHTML = `
     <div><label>Pemesanan Tiket</label><select id="edModa"><option value="Pesawat"${moda === "Pesawat" ? " selected" : ""}>Tiket Pesawat</option><option value="Kereta"${moda === "Kereta" ? " selected" : ""}>Tiket Kereta</option></select></div>
     <div><label>Tipe</label><select id="edTipe">${["Offsite","Onsite","Tugas"].map(x => `<option${x === e.tipe ? " selected" : ""}>${x}</option>`).join("")}</select></div>
@@ -456,8 +469,8 @@ function renderEdit(e){
     <div><label>${L.asal}</label><select id="edAsal">${placeOpts(moda, e.asal)}</select></div>
     <div><label>${L.tujuan}</label><select id="edTujuan">${placeOpts(moda, e.tujuan)}</select></div>
     <div><label>${L.prov}</label><select id="edProv"><option value="">-- pilih --</option>${(PROVIDERS[moda] || []).map(x => `<option${x === e.provider ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
-    <div><label>Jam Berangkat</label><input type="time" id="edJb" value="${esc(jb || "")}"></div>
-    <div><label>Jam Tiba</label><input type="time" id="edJt" value="${esc(jt || "")}"></div>
+    <div><label>Jam Berangkat</label><input id="edJb" class="tpick" readonly placeholder="--:--" value="${esc(jb || "")}"></div>
+    <div><label>Jam Tiba</label><input id="edJt" class="tpick" readonly placeholder="--:--" value="${esc(jt || "")}"></div>
     <div><label>Nomor ST</label><input id="edSt" value="${esc(e.nomorST)}"></div>`;
 }
 
@@ -567,21 +580,13 @@ const REF_KA = [
 function renderRefPanel(){
   const mods = new Set(readLegValues().map(v => v.moda || "Pesawat"));
   let html = "";
-  if (mods.has("Pesawat")) {
-    html += `<h4>Kode Bandara (IATA)</h4>` + REF_AIR.map(([wilayah, items]) =>
-      `<h5>${esc(wilayah)}</h5><ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`).join("") +
-      `<div class="note">Pastikan kode bandara sesuai dengan jadwal tiket yang dipesan.</div>`;
-  }
-  if (mods.has("Kereta")) {
-    html += `<h4 style="margin-top:12px">Kode Stasiun</h4><ul>${REF_KA.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
-      <div class="note">Pastikan kode stasiun sesuai dengan tiket yang dipesan.</div>`;
-  }
   if (mods.has("Kereta")) {
     html += `<h4 style="margin-top:12px">Jadwal Kereta</h4><ul>
       <li>Kertapati (KPT) - Lahat (LT) : 20:15 - 23:41</li>
       <li>Lahat (LT) - Kertapati (KPT) : 21:57 - 01:55</li></ul>`;
   }
   $("refPanel").innerHTML = html;
+  $("refPanel").style.display = html ? "" : "none";
 }
 
 /* ===== PEMESANAN & PERJALANAN ===== */
@@ -664,6 +669,54 @@ function kaOpts(sel){
 }
 function placeOpts(moda, sel){ return moda === "Kereta" ? kaOpts(sel) : airOpts(sel); }
 
+// Pemilih jam popup: kolom jam (00-23) dan menit (00-59), format 24 jam, per 1 menit
+let tpTarget = null;
+const tpPanel = document.createElement("div");
+tpPanel.className = "tp-panel hidden";
+document.body.appendChild(tpPanel);
+
+function tpRender(){
+  const [h, m] = (tpTarget.value || "").split(":");
+  const hrs = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+  const mins = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
+  tpPanel.innerHTML =
+    `<div class="tp-cols"><div class="tp-wrap"><div class="tp-lbl">Jam</div><div class="tp-col" data-col="h">${hrs.map(x => `<div class="tp-item${x === h ? " on" : ""}" data-v="${x}">${x}</div>`).join("")}</div></div>` +
+    `<div class="tp-wrap"><div class="tp-lbl">Menit</div><div class="tp-col" data-col="m">${mins.map(x => `<div class="tp-item${x === m ? " on" : ""}" data-v="${x}">${x}</div>`).join("")}</div></div></div>` +
+    `<button type="button" class="tp-ok">OK</button>`;
+}
+
+function tpOpen(input){
+  tpTarget = input;
+  tpRender();
+  const r = input.getBoundingClientRect();
+  tpPanel.style.left = (r.left + window.scrollX) + "px";
+  tpPanel.style.top = (r.bottom + window.scrollY + 4) + "px";
+  tpPanel.classList.remove("hidden");
+  tpPanel.querySelectorAll(".tp-col").forEach(col => {
+    const on = col.querySelector(".on");
+    if (on) col.scrollTop = on.offsetTop - 80;
+  });
+}
+
+document.addEventListener("click", e => {
+  const item = e.target.closest(".tp-item");
+  if (item && tpTarget) {
+    const col = item.closest(".tp-col").getAttribute("data-col");
+    const [h, m] = (tpTarget.value || "").split(":");
+    const hh = col === "h" ? item.getAttribute("data-v") : (h || "00");
+    const mm = col === "m" ? item.getAttribute("data-v") : (m || "00");
+    tpTarget.value = hh + ":" + mm;
+    tpTarget.dispatchEvent(new Event("change", { bubbles: true }));
+    const savedScroll = Array.from(tpPanel.querySelectorAll(".tp-col")).map(c => c.scrollTop);
+    tpRender();
+    tpPanel.querySelectorAll(".tp-col").forEach((c, i) => c.scrollTop = savedScroll[i]);
+    return;
+  }
+  if (e.target.classList && e.target.classList.contains("tp-ok")) { tpPanel.classList.add("hidden"); return; }
+  if (e.target.classList && e.target.classList.contains("tpick")) { tpOpen(e.target); return; }
+  if (!e.target.closest(".tp-panel")) tpPanel.classList.add("hidden");
+});
+
 function legBlockHTML(i, moda){
   const L = LABELS[moda] || LABELS.Pesawat;
   const title = i === 0 ? "Perjalanan" : "Perjalanan tambahan " + i;
@@ -677,8 +730,8 @@ function legBlockHTML(i, moda){
       <div><label>${L.asal} <span class="req">*</span></label><select class="lg" data-k="asal">${placeOpts(moda, "")}</select></div>
       <div><label>${L.tujuan} <span class="req">*</span></label><select class="lg" data-k="tujuan">${placeOpts(moda, "")}</select></div>
       <div><label>${L.prov} <span class="req">*</span></label>${provPickHTML(PROVIDERS[moda] || [])}</div>
-      <div><label>Jam Berangkat <span class="req">*</span></label><input type="time" class="lg" data-k="jamB"></div>
-      <div><label>Jam Tiba <span class="req">*</span></label><input type="time" class="lg" data-k="jamT"></div>
+      <div><label>Jam Berangkat <span class="req">*</span></label><input class="lg tpick" data-k="jamB" readonly placeholder="--:--"></div>
+      <div><label>Jam Tiba <span class="req">*</span></label><input class="lg tpick" data-k="jamT" readonly placeholder="--:--"></div>
       <div><label>Nomor ST</label><input class="lg" data-k="nomorST"></div>
     </div>
   </div>`;
@@ -891,7 +944,7 @@ $("pvSend").addEventListener("click", async () => {
   }
 });
 
-$("clearFormBtn").addEventListener("click", clearForm);$("clearFormBtn").addEventListener("click", clearForm);
+$("clearFormBtn").addEventListener("click", clearForm);
 
 /* ===== BATCH UPLOAD ===== */
 let batchRows = [];   // { trip, errors:[] }
