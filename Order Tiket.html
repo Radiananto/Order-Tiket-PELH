@@ -1669,6 +1669,9 @@ $("v_reset").addEventListener("click", () => {
 $("copyVendorBtn").addEventListener("click", async () => {
   const list = vendorSelected();
   if (!list.length) { flash("msgVendor", "Centang minimal satu baris.", true); return; }
+  const btn = $("copyVendorBtn");
+  setBusy(btn, true, "Loading...");
+  try {
   const html = vendorTableHTML(list);
   const text = [VENDOR_COLS.join("\t"), ...list.map((e, i) => vendorRow(e, i).join("\t"))].join("\n");
   try {
@@ -1688,6 +1691,9 @@ $("copyVendorBtn").addEventListener("click", async () => {
     } catch(e2) {
       flash("msgVendor", "Gagal menyalin. Coba lagi.", true);
     }
+  }
+  } finally {
+    setBusy(btn, false);
   }
 });
 
