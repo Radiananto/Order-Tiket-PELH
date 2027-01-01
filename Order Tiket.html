@@ -773,7 +773,10 @@ function showTab(name){
   });
   if (name === "data") renderData();
   if (name === "my") renderMy();
-  if (name === "vendor") renderVendor();
+  if (name === "vendor") {
+    renderVendor();
+    loadVendorCopied().then(renderVendor).catch(() => {});
+  }
   if (name === "manifest") renderManifest();
 }
 $("tabInput").addEventListener("click", () => showTab("input"));
@@ -1576,15 +1579,19 @@ function fmtLong(v){
 
 const VENDOR_COLS = ["No","NRP","Nama","Dept","NIK","No. HP","Tgl Lahir","Posisi","Tipe","Moda","Tgl Berangkat","Asal","Tujuan","Maskapai / Provider","Jam","Nomor ST"];
 const vendorUnsel = new Set();   // id baris yang TIDAK dicentang (default: dicentang)
-const VENDOR_COPIED_KEY = "vendorCopiedIds";
-function vendorCopiedSet(){
-  try { return new Set(JSON.parse(localStorage.getItem(VENDOR_COPIED_KEY) || "[]").map(String)); }
-  catch (e) { return new Set(); }
+// Daftar id yang sudah pernah disalin ke email vendor, disimpan bersama di Google Sheet
+let vendorCopiedCache = new Set();
+function vendorCopiedSet(){ return vendorCopiedCache; }
+async function loadVendorCopied(){
+  const j = await api("copiedIds");
+  vendorCopiedCache = new Set((j.ids || []).map(String));
 }
-function vendorMarkCopied(list){
-  const set = vendorCopiedSet();
-  list.forEach(e => set.add(String(e.id)));
-  try { localStorage.setItem(VENDOR_COPIED_KEY, JSON.stringify([...set])); } catch (e) {}
+async function vendorMarkCopied(list){
+  const ids = list.map(e => String(e.id));
+  for (let i = 0; i < ids.length; i += 40) {
+    await api("markCopied", { ids: JSON.stringify(ids.slice(i, i + 40)) });
+  }
+  ids.forEach(id => vendorCopiedCache.add(id));
 }
 
 function vendorFiltered(){
@@ -1669,13 +1676,13 @@ $("copyVendorBtn").addEventListener("click", async () => {
       "text/html": new Blob([html], { type: "text/html" }),
       "text/plain": new Blob([text], { type: "text/plain" })
     })]);
-    vendorMarkCopied(list);
+    await vendorMarkCopied(list);
     renderVendor();
     flash("msgVendor", "Tabel tersalin. Tinggal tempel (Ctrl+V) ke email.");
   } catch(err) {
     try {
       await navigator.clipboard.writeText(text);
-      vendorMarkCopied(list);
+      await vendorMarkCopied(list);
       renderVendor();
       flash("msgVendor", "Tersalin sebagai teks. Rapikan kolomnya di email.");
     } catch(e2) {
