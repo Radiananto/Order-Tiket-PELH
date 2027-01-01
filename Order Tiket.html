@@ -1436,8 +1436,9 @@ $("batchSendBtn").addEventListener("click", async () => {
   $("batchSendBtn").disabled = true;
   const base = Date.now() + "-" + Math.floor(Math.random() * 1000);
   let ok = 0, fail = 0;
-  for (let i = 0; i < valid.length; i += 10) {
-    const chunk = valid.slice(i, i + 10).map((r, k) => {
+  // Satu submit = satu panggilan ke Apps Script (satu email notifikasi)
+  for (let i = 0; i < valid.length; i += valid.length) {
+    const chunk = valid.slice(i, i + valid.length).map((r, k) => {
       const t = r.trip;
       return {
         dept: t.dept, tipe: t.tipe, moda: t.moda, nrp: t.nrp, nama: t.nama, nik: t.nik, hp: t.hp,
@@ -1445,7 +1446,7 @@ $("batchSendBtn").addEventListener("click", async () => {
         provider: t.provider, jam: t.jam, nomorST: t.nomorST, id: base + "-b" + (i + k)
       };
     });
-    flash("batchMsg", "Mengirim " + Math.min(i + 10, valid.length) + " dari " + valid.length + "...");
+    flash("batchMsg", "Mengirim " + valid.length + " data...");
     try { await api("submitBatch", { entries: JSON.stringify(chunk) }); ok += chunk.length; }
     catch (err) { fail += chunk.length; }
   }
