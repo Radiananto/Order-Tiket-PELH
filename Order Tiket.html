@@ -345,7 +345,7 @@
           <input type="file" id="batchFile" accept=".xlsx,.xls,.csv">
           <div class="actions">
             <button class="primary" id="batchReadBtn">Baca file</button>
-            <a class="btn" href="template/Template_Batch_Tiket.xlsx" download style="padding:7px 12px;border:1px solid var(--line);background:#fff;border-radius:6px;font-size:13px;text-decoration:none;color:var(--txt)">Download template</a>
+            <a class="btn" href="template/Template_Batch_Tiket.xlsx" download style="padding:8px 16px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.04);border-radius:999px;font-size:13px;text-decoration:none;color:var(--txt);display:inline-block">Download template</a>
             <button id="batchSendBtn" disabled>Kirim yang valid</button>
             <span id="batchCount" class="hint"></span>
           </div>
@@ -1644,7 +1644,8 @@ $("shareManifestBtn").addEventListener("click", async () => {
 });
 
 /* ===== START ===== */
-$("m_tgl").value = new Date().toISOString().slice(0,10);
+function todayLocal(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+["m_tgl","d_tgl","v_from","v_to"].forEach(id => $(id).value = todayLocal());
 syncLoginFields();
 renderLegs();
 
