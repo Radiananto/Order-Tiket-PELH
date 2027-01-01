@@ -1488,10 +1488,12 @@ function dataFiltered(){
   return newestFirst(entries).filter(e => (!dept || e.dept === dept) && (!tgl || e.tglBerangkat === tgl));
 }
 
-// Duplikat: semua isi data sama persis (id, waktu input, dan pengirim tidak ikut dibandingkan)
-const DUP_FIELDS = ["dept","tipe","moda","nrp","nama","nik","hp","tglLahir","posisi",
-                    "tglBerangkat","asal","tujuan","provider","jam","nomorST"];
-function dupKey(e){ return DUP_FIELDS.map(c => String(e[c] || "").trim().toUpperCase()).join("|"); }
+// Duplikat: NRP, tanggal berangkat, moda, asal, dan tujuan sama
+// (jika NRP kosong, nama yang dipakai sebagai pengenal)
+function dupKey(e){
+  const who = String(e.nrp || e.nama || "").trim().toUpperCase();
+  return [who, e.tglBerangkat, e.moda, e.asal, e.tujuan].map(v => String(v || "").trim().toUpperCase()).join("|");
+}
 function dupCounts(){
   const cnt = {};
   entries.forEach(e => { const k = dupKey(e); cnt[k] = (cnt[k] || 0) + 1; });
