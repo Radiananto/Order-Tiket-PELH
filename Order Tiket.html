@@ -302,6 +302,10 @@
   /* tanda data baru di Tabel Vendor */
   .new-tag{display:inline-block;background:#22c55e;color:#fff;font-size:10px;font-weight:700;letter-spacing:.5px;padding:2px 6px;border-radius:999px;margin-left:4px;vertical-align:middle}
   #vendorPreview tr.vnew td{background:rgba(34,197,94,.08) !important}
+
+  /* tanda data duplikat di Tarik Data */
+  .dup-tag{display:inline-block;background:#f59e0b;color:#1a1204;font-size:10px;font-weight:700;letter-spacing:.5px;padding:2px 6px;border-radius:999px;margin-left:4px;vertical-align:middle}
+  #dataBody tr.ddup td{background:rgba(245,158,11,.12) !important}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
@@ -1484,12 +1488,25 @@ function dataFiltered(){
   return newestFirst(entries).filter(e => (!dept || e.dept === dept) && (!tgl || e.tglBerangkat === tgl));
 }
 
+// Duplikat: semua isi data sama persis (id, waktu input, dan pengirim tidak ikut dibandingkan)
+const DUP_FIELDS = ["dept","tipe","moda","nrp","nama","nik","hp","tglLahir","posisi",
+                    "tglBerangkat","asal","tujuan","provider","jam","nomorST"];
+function dupKey(e){ return DUP_FIELDS.map(c => String(e[c] || "").trim().toUpperCase()).join("|"); }
+function dupCounts(){
+  const cnt = {};
+  entries.forEach(e => { const k = dupKey(e); cnt[k] = (cnt[k] || 0) + 1; });
+  return cnt;
+}
+
 function renderData(){
   const list = dataFiltered();
   const isHcgs = session.role === "hcgs";
-  $("dataBody").innerHTML = list.map((e, i) => `<tr>
+  const cnt = dupCounts();
+  $("dataBody").innerHTML = list.map((e, i) => {
+    const isDup = cnt[dupKey(e)] > 1;
+    return `<tr class="${isDup ? "ddup" : ""}">
       <td>${isHcgs ? `<input type="checkbox" class="dchk" data-id="${esc(e.id)}">` : ""}</td>
-      <td>${i+1}</td>
+      <td>${i+1}${isDup ? ' <span class="dup-tag">DUPLIKAT</span>' : ""}</td>
       <td class="name">${esc(e.nrp)}</td>
       <td class="name">${esc(e.nama)}</td>
       <td>${esc(e.dept)}</td>
@@ -1502,7 +1519,8 @@ function renderData(){
       <td>${esc(e.jam)}</td>
       <td>${esc(e.nomorST)}</td>
       <td>${isHcgs ? `<button data-edit="${esc(e.id)}">Edit</button> <button class="danger" data-del="${esc(e.id)}">Hapus</button>` : ""}</td>
-    </tr>`).join("") || `<tr><td colspan="14">Belum ada data.</td></tr>`;
+    </tr>`;
+  }).join("") || `<tr><td colspan="14">Belum ada data.</td></tr>`;
   $("dAll").checked = false;
 }
 
