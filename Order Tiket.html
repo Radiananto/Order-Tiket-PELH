@@ -307,6 +307,8 @@
   .dup-tag{display:inline-block;background:#f59e0b;color:#1a1204;font-size:10px;font-weight:700;letter-spacing:.5px;padding:2px 6px;border-radius:999px;margin-left:4px;vertical-align:middle}
   #dataBody tr.ddup td{background:rgba(245,158,11,.12) !important}
   #vendorPreview tr.ddup td{background:rgba(245,158,11,.12) !important}
+  .dl-fake{display:block;box-sizing:border-box;width:100%;padding:8px 10px;border-radius:10px;border:1px solid rgba(134,239,172,.22);background:rgba(8,14,11,.78);color:#bbf7d0;font-size:14px;font-weight:600;animation:dlPulse 1.2s ease-in-out infinite alternate}
+  @keyframes dlPulse{from{opacity:.45}to{opacity:1}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
@@ -1148,6 +1150,22 @@ function lookupLoading(on, restore){
       if (restore) el.value = el.dataset.prev || "";
     }
   });
+  // Kolom tanggal (kalender) tidak bisa menampilkan placeholder, jadi ditutup teks "Loading..."
+  const tgl = $("f_tglLahir");
+  const fake = tgl.nextElementSibling;
+  if (on) {
+    if (!(fake && fake.classList.contains("dl-fake"))) {
+      const f = document.createElement("div");
+      f.className = "dl-fake";
+      f.textContent = "Loading...";
+      tgl.insertAdjacentElement("afterend", f);
+    }
+    tgl.style.display = "none";
+  } else {
+    if (fake && fake.classList.contains("dl-fake")) fake.remove();
+    tgl.style.display = "";
+  }
+
   const d = $("f_dept");
   if (on) {
     d.innerHTML = '<option value="">Loading...</option>';
