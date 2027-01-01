@@ -291,6 +291,10 @@
   .galaxy .comet::after{box-shadow:none}
   .galaxy .star{box-shadow:none !important}
 
+  .ac-panel{position:absolute;z-index:85;background:#0f1a14;border:1px solid rgba(134,239,172,.25);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.5);max-height:260px;overflow:auto}
+  .ac-panel.hidden{display:none}
+  .ac-item{padding:7px 10px;font-size:13px;cursor:pointer;color:#f1f5f2}
+  .ac-item:hover{background:rgba(34,197,94,.16)}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
@@ -678,8 +682,8 @@ function renderEdit(e){
     <div><label>Tanggal Lahir</label><input id="edTglLahir" value="${esc(e.tglLahir)}"></div>
     <div><label>Posisi</label><input id="edPosisi" value="${esc(e.posisi)}"></div>
     <div><label>Tanggal Berangkat</label><input type="date" id="edTgl" value="${esc(e.tglBerangkat)}"></div>
-    <div><label>${L.asal}</label><select id="edAsal">${placeOpts(moda, e.asal)}</select></div>
-    <div><label>${L.tujuan}</label><select id="edTujuan">${placeOpts(moda, e.tujuan)}</select></div>
+    <div><label>${L.asal}</label><input id="edAsal" class="ac" data-moda="${esc(moda)}" autocomplete="off" placeholder="Ketik kode / nama" value="${esc(e.asal)}"></div>
+    <div><label>${L.tujuan}</label><input id="edTujuan" class="ac" data-moda="${esc(moda)}" autocomplete="off" placeholder="Ketik kode / nama" value="${esc(e.tujuan)}"></div>
     <div><label>${L.prov}</label><select id="edProv"><option value="">-- pilih --</option>${(PROVIDERS[moda] || []).map(x => `<option${x === e.provider ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
     <div><label>Jam Berangkat</label><input id="edJb" class="tpick" readonly placeholder="--:--" value="${esc(jb || "")}"></div>
     <div><label>Jam Tiba</label><input id="edJt" class="tpick" readonly placeholder="--:--" value="${esc(jt || "")}"></div>
@@ -892,6 +896,67 @@ function kaOpts(sel){
 }
 function placeOpts(moda, sel){ return moda === "Kereta" ? kaOpts(sel) : airOpts(sel); }
 
+// Isian ketik dengan saran otomatis untuk bandara (Pesawat) dan stasiun (Kereta)
+function placesFor(moda){
+  if (moda === "Kereta") return REF_KA.map(x => ({ code: x.split(" – ")[0], label: x }));
+  return REF_AIR.flatMap(([, items]) => items.map(x => ({ code: x.split(" – ")[0], label: x })));
+}
+function placeInputHTML(k, moda, sel){
+  const ph = moda === "Kereta" ? "Ketik kode / nama stasiun" : "Ketik kode / nama bandara";
+  return `<input class="lg ac" data-k="${k}" data-moda="${esc(moda)}" autocomplete="off" placeholder="${ph}" value="${esc(sel || "")}">`;
+}
+function acMatches(input){
+  const q = input.value.trim().toLowerCase();
+  return placesFor(input.dataset.moda || "Pesawat")
+    .filter(p => !q || p.label.toLowerCase().includes(q) || p.code.toLowerCase().startsWith(q))
+    .slice(0, 8);
+}
+const acPanel = document.createElement("div");
+acPanel.className = "ac-panel hidden";
+document.body.appendChild(acPanel);
+let acTarget = null;
+
+function acShow(input){
+  acTarget = input;
+  const list = acMatches(input);
+  if (!list.length) { acPanel.classList.add("hidden"); return; }
+  acPanel.innerHTML = list.map(p => `<div class="ac-item" data-code="${esc(p.code)}">${esc(p.label)}</div>`).join("");
+  const r = input.getBoundingClientRect();
+  acPanel.style.left = (r.left + window.scrollX) + "px";
+  acPanel.style.top = (r.bottom + window.scrollY + 2) + "px";
+  acPanel.style.width = r.width + "px";
+  acPanel.classList.remove("hidden");
+}
+function acPick(code){
+  if (!acTarget) return;
+  acTarget.value = code;
+  acTarget.dispatchEvent(new Event("change", { bubbles: true }));
+  acPanel.classList.add("hidden");
+  acTarget = null;
+}
+document.addEventListener("input", e => { if (e.target.classList.contains("ac")) acShow(e.target); });
+document.addEventListener("focusin", e => { if (e.target.classList.contains("ac")) acShow(e.target); });
+document.addEventListener("keydown", e => {
+  if (e.target.classList.contains("ac") && e.key === "Enter") {
+    const list = acMatches(e.target);
+    if (list.length) { e.preventDefault(); acPick(list[0].code); }
+  }
+});
+document.addEventListener("focusout", e => {
+  if (!e.target.classList.contains("ac")) return;
+  const input = e.target;
+  setTimeout(() => {
+    const exact = placesFor(input.dataset.moda || "Pesawat").find(p => p.code === input.value.trim().toUpperCase());
+    if (exact) input.value = exact.code;
+    acPanel.classList.add("hidden");
+  }, 150);
+});
+document.addEventListener("click", e => {
+  const it = e.target.closest(".ac-item");
+  if (it) { acPick(it.getAttribute("data-code")); return; }
+  if (!e.target.closest(".ac-panel") && !e.target.classList.contains("ac")) acPanel.classList.add("hidden");
+});
+
 // Pemilih jam popup: kolom jam (00-23) dan menit (00-59), format 24 jam, per 1 menit
 let tpTarget = null;
 const tpPanel = document.createElement("div");
@@ -950,8 +1015,8 @@ function legBlockHTML(i, moda){
       <div><label>Pemesanan Tiket</label><select class="lg" data-k="moda"><option value="Pesawat">Tiket Pesawat</option><option value="Kereta">Tiket Kereta</option></select></div>
       <div><label>Tipe</label><select class="lg" data-k="tipe"><option>Offsite</option><option>Onsite</option><option>Tugas</option></select></div>
       <div><label>Tanggal Berangkat <span class="req">*</span></label><input type="date" class="lg" data-k="tglBerangkat"></div>
-      <div><label>${L.asal} <span class="req">*</span></label><select class="lg" data-k="asal">${placeOpts(moda, "")}</select></div>
-      <div><label>${L.tujuan} <span class="req">*</span></label><select class="lg" data-k="tujuan">${placeOpts(moda, "")}</select></div>
+      <div><label>${L.asal} <span class="req">*</span></label>${placeInputHTML("asal", moda, "")}</div>
+      <div><label>${L.tujuan} <span class="req">*</span></label>${placeInputHTML("tujuan", moda, "")}</div>
       <div><label>${L.prov} <span class="req">*</span></label>${provPickHTML(PROVIDERS[moda] || [])}</div>
       <div><label>Jam Berangkat <span class="req">*</span></label><input class="lg tpick" data-k="jamB" readonly placeholder="--:--"></div>
       <div><label>Jam Tiba <span class="req">*</span></label><input class="lg tpick" data-k="jamT" readonly placeholder="--:--"></div>
