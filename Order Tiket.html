@@ -307,8 +307,6 @@
   .dup-tag{display:inline-block;background:#f59e0b;color:#1a1204;font-size:10px;font-weight:700;letter-spacing:.5px;padding:2px 6px;border-radius:999px;margin-left:4px;vertical-align:middle}
   #dataBody tr.ddup td{background:rgba(245,158,11,.12) !important}
   #vendorPreview tr.ddup td{background:rgba(245,158,11,.12) !important}
-  .dl-fake{display:block;box-sizing:border-box;width:100%;padding:8px 10px;border-radius:10px;border:1px solid rgba(134,239,172,.22);background:rgba(8,14,11,.78);color:#bbf7d0;font-size:14px;font-weight:600;animation:dlPulse 1.2s ease-in-out infinite alternate}
-  @keyframes dlPulse{from{opacity:.45}to{opacity:1}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
@@ -1158,6 +1156,22 @@ function lookupLoading(on, restore){
       const f = document.createElement("div");
       f.className = "dl-fake";
       f.textContent = "Loading...";
+      const cs = getComputedStyle(tgl);
+      f.style.cssText = [
+        "box-sizing:border-box",
+        "width:" + tgl.offsetWidth + "px",
+        "height:" + tgl.offsetHeight + "px",
+        "padding:" + cs.paddingTop + " " + cs.paddingRight + " " + cs.paddingBottom + " " + cs.paddingLeft,
+        "border:" + cs.borderTopWidth + " " + cs.borderTopStyle + " " + cs.borderTopColor,
+        "border-radius:" + cs.borderTopLeftRadius,
+        "background:" + cs.backgroundColor,
+        "font-family:" + cs.fontFamily,
+        "font-size:" + cs.fontSize,
+        "font-weight:" + cs.fontWeight,
+        "line-height:" + cs.lineHeight,
+        "color:#6b8579",
+        "display:flex", "align-items:center"
+      ].join(";");
       tgl.insertAdjacentElement("afterend", f);
     }
     tgl.style.display = "none";
