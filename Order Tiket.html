@@ -424,6 +424,7 @@
           <input type="date" id="d_tgl" style="width:auto">
           <button id="d_clear">Semua tanggal</button>
           <button class="primary" id="d_refresh">Tarik data terbaru</button>
+          <button id="d_openSheet">Open Source Data</button>
           <button class="danger" id="d_delSel">Hapus terpilih</button>
         </div>
         <div id="msgData" class="msg"></div>
@@ -454,7 +455,6 @@
         </div>
         <div class="actions">
           <button class="primary" id="copyVendorBtn">Salin baris terpilih untuk email</button>
-          <button id="csvVendorBtn">Unduh CSV terpilih</button>
           <span id="vendorCount" class="hint"></span>
         </div>
         <div id="msgVendor" class="msg"></div>
@@ -494,6 +494,8 @@
 <script>
 /* ===== KONFIGURASI ===== */
 const API = "https://script.google.com/macros/s/AKfycbwIF1nZk__-2zEMubKQ2YD75Eif1tMHBiJNF_9YCn2lF4htaTydGOBz2gksW6MzJAIx/exec";
+// Link Google Sheet Order Tiket untuk tombol "Open Source Data" (isi dengan link spreadsheet)
+const ORDER_TIKET_SHEET_URL = "";
 // Daftar departemen. Kode akses per departemen diatur di Script Properties (DEPT_CODES).
 const DEPT_LIST = ["Plant & SM","Project Management","HCGS & FAT","Eng & Prod","SHE Site"];
 
@@ -1453,6 +1455,15 @@ async function refreshData(btn){
 }
 
 $("d_refresh").addEventListener("click", () => refreshData($("d_refresh")));
+$("d_openSheet").addEventListener("click", () => {
+  if (!ORDER_TIKET_SHEET_URL) {
+    alert("Link Google Sheet belum diisi. Isi ORDER_TIKET_SHEET_URL di bagian script terlebih dahulu.");
+    return;
+  }
+  window.open(ORDER_TIKET_SHEET_URL, "_blank", "noopener");
+});
+
+
 $("dAll").addEventListener("change", e => document.querySelectorAll(".dchk").forEach(c => c.checked = e.target.checked));
 $("d_delSel").addEventListener("click", async () => {
   const ids = [...document.querySelectorAll(".dchk:checked")].map(x => x.getAttribute("data-id"));
@@ -1588,22 +1599,9 @@ $("copyVendorBtn").addEventListener("click", async () => {
       await navigator.clipboard.writeText(text);
       flash("msgVendor", "Tersalin sebagai teks. Rapikan kolomnya di email.");
     } catch(e2) {
-      flash("msgVendor", "Gagal menyalin. Gunakan Unduh CSV.", true);
+      flash("msgVendor", "Gagal menyalin. Coba lagi.", true);
     }
   }
-});
-
-$("csvVendorBtn").addEventListener("click", () => {
-  const list = vendorSelected();
-  if (!list.length) { flash("msgVendor", "Centang minimal satu baris.", true); return; }
-  const rows = [VENDOR_COLS, ...list.map((e, i) => vendorRow(e, i))];
-  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(",")).join("\n");
-  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "tabel-vendor-tiket.csv";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 
 /* ===== MANIFEST (HCGS) ===== */
