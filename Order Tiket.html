@@ -330,6 +330,18 @@
   .modal{background:rgba(0,0,0,.45) !important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   th{background:rgba(255,255,255,.08) !important;color:#e6fbef !important}
   .cap,.capture{background:#fff !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
+
+  /* ===== SCROLL HALUS: matikan blur (paling berat saat digulir) ===== */
+  *,*::before,*::after{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
+  /* kaca tetap terlihat lewat latar yang sedikit lebih pekat (tanpa blur) */
+  .card,.paste-box,.menu-btn,.ref-panel,.feature{
+    background:linear-gradient(135deg,rgba(34,50,42,.78) 0%,rgba(14,22,18,.72) 100%) !important;
+    contain:paint;
+  }
+  .pill{background:rgba(18,30,24,.82) !important}
+  header{background:rgba(12,20,16,.8) !important}
+  html{scroll-behavior:auto}
+  body{-webkit-overflow-scrolling:touch}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
